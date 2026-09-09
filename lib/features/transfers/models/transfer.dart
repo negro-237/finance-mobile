@@ -1,0 +1,64 @@
+class TransferModel {
+  final int id;
+  final double amount;
+  final String? description;
+  final DateTime date;
+
+  final int sourceAccountId;
+  final String sourceAccountName;
+
+  final int destinationAccountId;
+  final String destinationAccountName;
+
+  const TransferModel({
+    required this.id,
+    required this.amount,
+    this.description,
+    required this.date,
+    required this.sourceAccountId,
+    required this.sourceAccountName,
+    required this.destinationAccountId,
+    required this.destinationAccountName,
+  });
+
+  factory TransferModel.fromJson(
+    Map<String, dynamic> json,
+  ) {
+    final sourceAccount =
+        json['sourceAccount'] as Map<String, dynamic>?;
+
+    final destinationAccount =
+        json['destinationAccount'] as Map<String, dynamic>?;
+
+    return TransferModel(
+      id: (json['id'] as num).toInt(),
+
+      // Prisma Decimal arrive généralement comme String.
+      amount: double.tryParse(
+            json['amount']?.toString() ?? '0',
+          ) ??
+          0,
+
+      description:
+          json['description']?.toString(),
+
+      date: DateTime.parse(
+        json['date'].toString(),
+      ),
+
+      sourceAccountId:
+          (json['sourceAccountId'] as num).toInt(),
+
+      sourceAccountName:
+          sourceAccount?['name']?.toString() ??
+              'Compte source',
+
+      destinationAccountId:
+          (json['destinationAccountId'] as num).toInt(),
+
+      destinationAccountName:
+          destinationAccount?['name']?.toString() ??
+              'Compte destination',
+    );
+  }
+}
