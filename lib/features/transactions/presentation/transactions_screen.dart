@@ -197,7 +197,21 @@ class _TransactionsScreenState
       appBar: AppBar(
         title: const Text(
           'Transactions',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+          ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Virements',
+            onPressed: () {
+              context.push('/transactions/transfers');
+            },
+            icon: const Icon(
+              Icons.swap_horiz_rounded,
+            ),
+          ),
+        ],
       ),
 
       floatingActionButton:

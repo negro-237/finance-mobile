@@ -16,6 +16,7 @@ import '../navigation/main_navigation_screen.dart';
 import '../../features/accounts/presentation/account_form_screen.dart';
 import '../../features/accounts/models/account.dart';
 import '../../features/transfers/presentation/add_transfer_screen.dart';
+import '../../features/transfers/presentation/transfers_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -182,6 +183,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) {
                       return const AddTransferScreen();
                     },
+                  ),
+                  GoRoute(
+                    path: 'transfers',
+                    builder: (context, state) =>
+                        const TransfersScreen(),
                   ),
                 ],
               ),

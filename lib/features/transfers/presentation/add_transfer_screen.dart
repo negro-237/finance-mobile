@@ -205,10 +205,16 @@ class _AddTransferScreenState
       return;
     }
 
-    if (_sourceAccount!.type !=
+    /* if (_sourceAccount!.type !=
             'CREDIT_CARD' &&
         amount >
             _sourceAccount!.balance) {
+      _showError(
+        'Le solde du compte source est insuffisant.',
+      );
+      return;
+    } */
+    if (amount > _sourceAccount!.balance) {
       _showError(
         'Le solde du compte source est insuffisant.',
       );

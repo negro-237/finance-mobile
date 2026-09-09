@@ -1,0 +1,465 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../accounts/providers/account_provider.dart';
+import '../models/transfer.dart';
+import '../providers/transfer_provider.dart';
+
+class TransfersScreen extends ConsumerStatefulWidget {
+  const TransfersScreen({super.key});
+
+  @override
+  ConsumerState<TransfersScreen> createState() =>
+      _TransfersScreenState();
+}
+
+class _TransfersScreenState extends ConsumerState<TransfersScreen> {
+  @override
+  void initState() {
+    super.initState();
+
+    Future.microtask(() {
+      ref.read(transferProvider.notifier).loadTransfers();
+    });
+  }
+
+  Future<void> _refresh() async {
+    await ref.read(transferProvider.notifier).refresh();
+    await ref.read(accountProvider.notifier).refresh();
+  }
+
+  Future<void> _createTransfer() async {
+    final result = await context.push('/transactions/transfer');
+
+    if (result == true && mounted) {
+      await _refresh();
+    }
+  }
+
+  Future<void> _deleteTransfer(TransferModel transfer) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Supprimer le virement ?'),
+          content: Text(
+            'Le virement de ${transfer.amount.toStringAsFixed(2)} sera supprimé.\n\n'
+            'Les soldes des comptes seront restaurés.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Annuler'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Supprimer'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    try {
+      await ref
+          .read(transferProvider.notifier)
+          .deleteTransfer(transfer.id);
+
+      await ref.read(accountProvider.notifier).refresh();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Virement supprimé avec succès.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      final error = ref.read(transferProvider).error;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error ?? 'Impossible de supprimer le virement.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(transferProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Virements',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Actualiser',
+            onPressed: state.isLoading ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: _buildBody(state),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _createTransfer,
+        icon: const Icon(Icons.swap_horiz_rounded),
+        label: const Text('Nouveau virement'),
+      ),
+    );
+  }
+
+  Widget _buildBody(TransferState state) {
+    if (state.isLoading && state.transfers.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    if (state.error != null && state.transfers.isEmpty) {
+      return _buildErrorState(state.error!);
+    }
+
+    if (state.transfers.isEmpty) {
+      return _buildEmptyState();
+    }
+
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          100,
+        ),
+        itemCount: state.transfers.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final transfer = state.transfers[index];
+
+          return Dismissible(
+            key: ValueKey(transfer.id),
+            direction: DismissDirection.endToStart,
+            confirmDismiss: (_) async {
+              await _deleteTransfer(transfer);
+
+              // On retourne false car la suppression de l'élément
+              // est déjà gérée par le provider.
+              return false;
+            },
+            background: Container(
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: 24),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.error,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.white,
+              ),
+            ),
+            child: _TransferCard(
+              transfer: transfer,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.22,
+          ),
+          Icon(
+            Icons.swap_horiz_rounded,
+            size: 72,
+            color: Theme.of(context)
+                .colorScheme
+                .primary
+                .withValues(alpha: 0.35),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Aucun virement',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Les virements entre tes comptes apparaîtront ici.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 28),
+          Center(
+            child: FilledButton.icon(
+              onPressed: _createTransfer,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: const Text('Effectuer un virement'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState(String error) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        children: [
+          const SizedBox(height: 100),
+          Icon(
+            Icons.error_outline_rounded,
+            size: 64,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Impossible de charger les virements',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            error,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: FilledButton.icon(
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Réessayer'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransferCard extends StatelessWidget {
+  final TransferModel transfer;
+
+  const _TransferCard({
+    required this.transfer,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.swap_horiz_rounded,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    transfer.description?.trim().isNotEmpty == true
+                        ? transfer.description!
+                        : 'Virement',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${transfer.amount.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _AccountColumn(
+                      label: 'Source',
+                      name: transfer.sourceAccountName,
+                      icon: Icons.account_balance_outlined,
+                    ),
+                  ),
+
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+
+                  Expanded(
+                    child: _AccountColumn(
+                      label: 'Destination',
+                      name: transfer.destinationAccountName,
+                      icon: Icons.account_balance_wallet_outlined,
+                      alignment: CrossAxisAlignment.end,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 14,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  transfer.formattedDate,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountColumn extends StatelessWidget {
+  final String label;
+  final String name;
+  final IconData icon;
+  final CrossAxisAlignment alignment;
+
+  const _AccountColumn({
+    required this.label,
+    required this.name,
+    required this.icon,
+    this.alignment = CrossAxisAlignment.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: alignment,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: alignment == CrossAxisAlignment.end
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: alignment == CrossAxisAlignment.end
+                    ? TextAlign.end
+                    : TextAlign.start,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
