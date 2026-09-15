@@ -1,3 +1,5 @@
+import '../../transfers/models/transfer.dart';
+
 class Dashboard {
   final DashboardSummary summary;
   final List<DashboardAccount> accounts;
@@ -5,6 +7,7 @@ class Dashboard {
   final List<DashboardBudget> budgets;
   final List<MonthlyOverview> monthlyOverview;
   final List<RecentTransaction> recentTransactions;
+  final List<TransferModel> recentTransfers;
 
   const Dashboard({
     required this.summary,
@@ -13,47 +16,79 @@ class Dashboard {
     required this.budgets,
     required this.monthlyOverview,
     required this.recentTransactions,
+    required this.recentTransfers,
   });
 
-  factory Dashboard.fromJson(Map<String, dynamic> json) {
+  factory Dashboard.fromJson(
+    Map<String, dynamic> json,
+  ) {
     return Dashboard(
       summary: DashboardSummary.fromJson(
-        json['summary'] as Map<String, dynamic>,
+        json['summary'] as Map<String, dynamic>? ??
+            {},
       ),
-      accounts: (json['accounts'] as List<dynamic>? ?? [])
-          .map(
-            (item) => DashboardAccount.fromJson(
-              item as Map<String, dynamic>,
-            ),
-          )
-          .toList(),
+
+      accounts:
+          (json['accounts'] as List<dynamic>? ?? [])
+              .map(
+                (item) => DashboardAccount.fromJson(
+                  item as Map<String, dynamic>,
+                ),
+              )
+              .toList(),
+
       expensesByCategory:
-          (json['expensesByCategory'] as List<dynamic>? ?? [])
+          (json['expensesByCategory'] as List<dynamic>? ??
+                  [])
               .map(
-                (item) => ExpenseByCategory.fromJson(
+                (item) =>
+                    ExpenseByCategory.fromJson(
                   item as Map<String, dynamic>,
                 ),
               )
               .toList(),
-      budgets: (json['budgets'] as List<dynamic>? ?? [])
-          .map(
-            (item) => DashboardBudget.fromJson(
-              item as Map<String, dynamic>,
-            ),
-          )
-          .toList(),
+
+      budgets:
+          (json['budgets'] as List<dynamic>? ?? [])
+              .map(
+                (item) =>
+                    DashboardBudget.fromJson(
+                  item as Map<String, dynamic>,
+                ),
+              )
+              .toList(),
+
       monthlyOverview:
-          (json['monthlyOverview'] as List<dynamic>? ?? [])
+          (json['monthlyOverview'] as List<dynamic>? ??
+                  [])
               .map(
-                (item) => MonthlyOverview.fromJson(
+                (item) =>
+                    MonthlyOverview.fromJson(
                   item as Map<String, dynamic>,
                 ),
               )
               .toList(),
+
       recentTransactions:
-          (json['recentTransactions'] as List<dynamic>? ?? [])
+          (json['recentTransactions'] as List<dynamic>? ??
+                  [])
               .map(
-                (item) => RecentTransaction.fromJson(
+                (item) =>
+                    RecentTransaction.fromJson(
+                  item as Map<String, dynamic>,
+                ),
+              )
+              .toList(),
+
+      // ========================================================
+      // VIREMENTS RÉCENTS
+      // ========================================================
+
+      recentTransfers:
+          (json['recentTransfers'] as List<dynamic>? ??
+                  [])
+              .map(
+                (item) => TransferModel.fromJson(
                   item as Map<String, dynamic>,
                 ),
               )
@@ -61,6 +96,10 @@ class Dashboard {
     );
   }
 }
+
+// ============================================================
+// DASHBOARD SUMMARY
+// ============================================================
 
 class DashboardSummary {
   final double totalBalance;
@@ -82,31 +121,68 @@ class DashboardSummary {
   ) {
     return DashboardSummary(
       totalBalance:
-          (json['totalBalance'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['totalBalance']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       monthlyIncome:
-          (json['monthlyIncome'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['monthlyIncome']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       monthlyExpense:
-          (json['monthlyExpense'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['monthlyExpense']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       monthlySavings:
-          (json['monthlySavings'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['monthlySavings']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       monthlySavingsPercentage:
-          (json['monthlySavingsPercentage'] as num?)
-                  ?.toDouble() ??
+          double.tryParse(
+                json['monthlySavingsPercentage']
+                        ?.toString() ??
+                    '0',
+              ) ??
               0,
     );
   }
 }
 
+// ============================================================
+// DASHBOARD ACCOUNT
+// ============================================================
+
 class DashboardAccount {
   final int id;
   final String name;
+  final String type;
   final double balance;
+  final String currency;
+  final String? description;
   final bool isActive;
 
   const DashboardAccount({
     required this.id,
     required this.name,
+    required this.type,
     required this.balance,
+    required this.currency,
+    this.description,
     required this.isActive,
   });
 
@@ -114,24 +190,55 @@ class DashboardAccount {
     Map<String, dynamic> json,
   ) {
     return DashboardAccount(
-      id: json['id'] as int,
-      name: json['name'] as String,
+      id: (json['id'] as num).toInt(),
+
+      name:
+          json['name']?.toString() ??
+              'Compte',
+
+      type:
+          json['type']?.toString() ??
+              '',
+
       balance:
-          (json['balance'] as num?)?.toDouble() ?? 0,
-      isActive: json['isActive'] as bool? ?? true,
+          double.tryParse(
+                json['balance']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
+      currency:
+          json['currency']?.toString() ??
+              'CAD',
+
+      description:
+          json['description']?.toString(),
+
+      isActive:
+          json['isActive'] as bool? ??
+              true,
     );
+  }
+
+  String get formattedBalance {
+    return '${balance.toStringAsFixed(2)} $currency';
   }
 }
 
+// ============================================================
+// EXPENSE BY CATEGORY
+// ============================================================
+
 class ExpenseByCategory {
-  final int categoryId;
+  final int? categoryId;
   final String categoryName;
   final String? icon;
   final String? color;
   final double amount;
 
   const ExpenseByCategory({
-    required this.categoryId,
+    this.categoryId,
     required this.categoryName,
     this.icon,
     this.color,
@@ -142,16 +249,33 @@ class ExpenseByCategory {
     Map<String, dynamic> json,
   ) {
     return ExpenseByCategory(
-      categoryId: json['categoryId'] as int,
+      categoryId:
+          (json['categoryId'] as num?)?.toInt(),
+
       categoryName:
-          json['categoryName'] as String? ?? 'Inconnue',
-      icon: json['icon'] as String?,
-      color: json['color'] as String?,
+          json['categoryName']?.toString() ??
+              'Inconnue',
+
+      icon:
+          json['icon']?.toString(),
+
+      color:
+          json['color']?.toString(),
+
       amount:
-          (json['amount'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['amount']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
     );
   }
 }
+
+// ============================================================
+// DASHBOARD BUDGET
+// ============================================================
 
 class DashboardBudget {
   final int id;
@@ -182,25 +306,63 @@ class DashboardBudget {
     Map<String, dynamic> json,
   ) {
     return DashboardBudget(
-      id: json['id'] as int,
-      categoryId: json['categoryId'] as int,
+      id: (json['id'] as num).toInt(),
+
+      categoryId:
+          (json['categoryId'] as num).toInt(),
+
       categoryName:
-          json['categoryName'] as String? ?? 'Inconnue',
-      icon: json['icon'] as String?,
-      color: json['color'] as String?,
+          json['categoryName']?.toString() ??
+              'Catégorie',
+
+      icon:
+          json['icon']?.toString(),
+
+      color:
+          json['color']?.toString(),
+
       budget:
-          (json['budget'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['budget']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       spent:
-          (json['spent'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['spent']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       remaining:
-          (json['remaining'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['remaining']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       percentage:
-          (json['percentage'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['percentage']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       status:
-          json['status'] as String? ?? 'ON_TRACK',
+          json['status']?.toString() ??
+              'ON_TRACK',
     );
   }
 }
+
+// ============================================================
+// MONTHLY OVERVIEW
+// ============================================================
 
 class MonthlyOverview {
   final int year;
@@ -221,17 +383,42 @@ class MonthlyOverview {
     Map<String, dynamic> json,
   ) {
     return MonthlyOverview(
-      year: json['year'] as int,
-      month: json['month'] as int,
+      year:
+          (json['year'] as num).toInt(),
+
+      month:
+          (json['month'] as num).toInt(),
+
       income:
-          (json['income'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['income']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       expense:
-          (json['expense'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['expense']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
       savings:
-          (json['savings'] as num?)?.toDouble() ?? 0,
+          double.tryParse(
+                json['savings']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
     );
   }
 }
+
+// ============================================================
+// RECENT TRANSACTION
+// ============================================================
 
 class RecentTransaction {
   final int id;
@@ -241,8 +428,6 @@ class RecentTransaction {
   final DateTime date;
   final String accountName;
   final String? categoryName;
-  final String? categoryIcon;
-  final String? categoryColor;
 
   const RecentTransaction({
     required this.id,
@@ -252,37 +437,49 @@ class RecentTransaction {
     required this.date,
     required this.accountName,
     this.categoryName,
-    this.categoryIcon,
-    this.categoryColor,
   });
 
   factory RecentTransaction.fromJson(
     Map<String, dynamic> json,
   ) {
     final account =
-        json['account'] as Map<String, dynamic>?;
+        json['account']
+            as Map<String, dynamic>?;
 
     final category =
-        json['category'] as Map<String, dynamic>?;
+        json['category']
+            as Map<String, dynamic>?;
 
     return RecentTransaction(
-      id: json['id'] as int,
+      id:
+          (json['id'] as num).toInt(),
+
       amount:
-          (json['amount'] as num?)?.toDouble() ?? 0,
-      type: json['type'] as String,
+          double.tryParse(
+                json['amount']
+                        ?.toString() ??
+                    '0',
+              ) ??
+              0,
+
+      type:
+          json['type']?.toString() ??
+              '',
+
       description:
-          json['description'] as String?,
-      date: DateTime.parse(
-        json['date'] as String,
+          json['description']?.toString(),
+
+      date:
+          DateTime.parse(
+        json['date'].toString(),
       ),
+
       accountName:
-          account?['name'] as String? ?? 'Compte',
+          account?['name']?.toString() ??
+              'Compte',
+
       categoryName:
-          category?['name'] as String?,
-      categoryIcon:
-          category?['icon'] as String?,
-      categoryColor:
-          category?['color'] as String?,
+          category?['name']?.toString(),
     );
   }
 }
