@@ -6,6 +6,12 @@ import '../../accounts/providers/account_provider.dart';
 import '../models/transfer.dart';
 import '../providers/transfer_provider.dart';
 
+enum _TransferPeriod {
+  all,
+  thisMonth,
+  lastMonth,
+}
+
 class TransfersScreen extends ConsumerStatefulWidget {
   const TransfersScreen({super.key});
 
@@ -15,6 +21,13 @@ class TransfersScreen extends ConsumerStatefulWidget {
 }
 
 class _TransfersScreenState extends ConsumerState<TransfersScreen> {
+  final TextEditingController _searchController =
+      TextEditingController();
+
+  String _searchQuery = '';
+
+  _TransferPeriod _selectedPeriod = _TransferPeriod.all;
+
   @override
   void initState() {
     super.initState();
@@ -22,6 +35,18 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     Future.microtask(() {
       ref.read(transferProvider.notifier).loadTransfers();
     });
+
+    _searchController.addListener(() {
+      setState(() {
+        _searchQuery = _searchController.text.trim().toLowerCase();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -44,7 +69,8 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
         return AlertDialog(
           title: const Text('Supprimer le virement ?'),
           content: Text(
-            'Le virement de ${transfer.amount.toStringAsFixed(2)} sera supprimé.\n\n'
+            'Le virement de ${transfer.amount.toStringAsFixed(2)} '
+            'sera supprimé.\n\n'
             'Les soldes des comptes seront restaurés.',
           ),
           actions: [
@@ -94,9 +120,159 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     }
   }
 
+  List<TransferModel> _filteredTransfers(
+    List<TransferModel> transfers,
+  ) {
+    final now = DateTime.now();
+
+    return transfers.where((transfer) {
+      // -------------------------
+      // Recherche
+      // -------------------------
+
+      if (_searchQuery.isNotEmpty) {
+        final description =
+            transfer.description?.toLowerCase() ?? '';
+
+        final source =
+            transfer.sourceAccountName.toLowerCase();
+
+        final destination =
+            transfer.destinationAccountName.toLowerCase();
+
+        final matchesSearch =
+            description.contains(_searchQuery) ||
+            source.contains(_searchQuery) ||
+            destination.contains(_searchQuery);
+
+        if (!matchesSearch) {
+          return false;
+        }
+      }
+
+      // -------------------------
+      // Filtre période
+      // -------------------------
+
+      switch (_selectedPeriod) {
+        case _TransferPeriod.all:
+          return true;
+
+        case _TransferPeriod.thisMonth:
+          return transfer.date.year == now.year &&
+              transfer.date.month == now.month;
+
+        case _TransferPeriod.lastMonth:
+          final lastMonth = DateTime(
+            now.year,
+            now.month - 1,
+          );
+
+          return transfer.date.year == lastMonth.year &&
+              transfer.date.month == lastMonth.month;
+      }
+    }).toList();
+  }
+
+  String _periodLabel() {
+    switch (_selectedPeriod) {
+      case _TransferPeriod.all:
+        return 'Toutes les périodes';
+
+      case _TransferPeriod.thisMonth:
+        return 'Ce mois-ci';
+
+      case _TransferPeriod.lastMonth:
+        return 'Mois précédent';
+    }
+  }
+
+  void _showPeriodFilter() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Filtrer par période',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              RadioListTile<_TransferPeriod>(
+                value: _TransferPeriod.all,
+                groupValue: _selectedPeriod,
+                title: const Text('Toutes les périodes'),
+                onChanged: (value) {
+                  if (value == null) return;
+
+                  setState(() {
+                    _selectedPeriod = value;
+                  });
+
+                  Navigator.of(context).pop();
+                },
+              ),
+              RadioListTile<_TransferPeriod>(
+                value: _TransferPeriod.thisMonth,
+                groupValue: _selectedPeriod,
+                title: const Text('Ce mois-ci'),
+                onChanged: (value) {
+                  if (value == null) return;
+
+                  setState(() {
+                    _selectedPeriod = value;
+                  });
+
+                  Navigator.of(context).pop();
+                },
+              ),
+              RadioListTile<_TransferPeriod>(
+                value: _TransferPeriod.lastMonth,
+                groupValue: _selectedPeriod,
+                title: const Text('Mois précédent'),
+                onChanged: (value) {
+                  if (value == null) return;
+
+                  setState(() {
+                    _selectedPeriod = value;
+                  });
+
+                  Navigator.of(context).pop();
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  double _totalAmount(List<TransferModel> transfers) {
+    return transfers.fold(
+      0,
+      (total, transfer) => total + transfer.amount,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(transferProvider);
+
+    final transfers = _filteredTransfers(state.transfers);
+
+    final totalAmount = _totalAmount(transfers);
 
     return Scaffold(
       appBar: AppBar(
@@ -114,7 +290,11 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
           ),
         ],
       ),
-      body: _buildBody(state),
+      body: _buildBody(
+        state,
+        transfers,
+        totalAmount,
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _createTransfer,
         icon: const Icon(Icons.swap_horiz_rounded),
@@ -123,7 +303,11 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  Widget _buildBody(TransferState state) {
+  Widget _buildBody(
+    TransferState state,
+    List<TransferModel> transfers,
+    double totalAmount,
+  ) {
     if (state.isLoading && state.transfers.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(),
@@ -140,7 +324,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
 
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: ListView.separated(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           16,
@@ -148,38 +332,186 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
           16,
           100,
         ),
-        itemCount: state.transfers.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final transfer = state.transfers[index];
+        children: [
+          _buildSummary(
+            totalTransfers: transfers.length,
+            totalAmount: totalAmount,
+          ),
 
-          return Dismissible(
-            key: ValueKey(transfer.id),
-            direction: DismissDirection.endToStart,
-            confirmDismiss: (_) async {
-              await _deleteTransfer(transfer);
+          const SizedBox(height: 16),
 
-              // On retourne false car la suppression de l'élément
-              // est déjà gérée par le provider.
-              return false;
+          _buildSearchAndFilter(),
+
+          const SizedBox(height: 16),
+
+          if (transfers.isEmpty)
+            _buildNoResults()
+          else
+            ...transfers.map(
+              (transfer) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Dismissible(
+                  key: ValueKey(transfer.id),
+                  direction: DismissDirection.endToStart,
+                  confirmDismiss: (_) async {
+                    await _deleteTransfer(transfer);
+                    return false;
+                  },
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 24),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .error,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                  child: _TransferCard(
+                    transfer: transfer,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummary({
+    required int totalTransfers,
+    required double totalAmount,
+  }) {
+    final theme = Theme.of(context);
+
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.primaryContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            Expanded(
+              child: _SummaryItem(
+                icon: Icons.swap_horiz_rounded,
+                label: 'Virements',
+                value: totalTransfers.toString(),
+              ),
+            ),
+            Container(
+              width: 1,
+              height: 45,
+              color: theme.colorScheme.onPrimaryContainer
+                  .withValues(alpha: 0.15),
+            ),
+            Expanded(
+              child: _SummaryItem(
+                icon: Icons.payments_outlined,
+                label: 'Montant total',
+                value: totalAmount.toStringAsFixed(2),
+                alignment: CrossAxisAlignment.end,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchAndFilter() {
+    final theme = Theme.of(context);
+
+    return Column(
+      children: [
+        TextField(
+          controller: _searchController,
+          decoration: InputDecoration(
+            hintText: 'Rechercher un compte ou un virement...',
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+            ),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Effacer',
+                    onPressed: () {
+                      _searchController.clear();
+                    },
+                    icon: const Icon(
+                      Icons.clear_rounded,
+                    ),
+                  )
+                : null,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            filled: true,
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilterChip(
+            selected:
+                _selectedPeriod != _TransferPeriod.all,
+            label: Text(_periodLabel()),
+            avatar: const Icon(
+              Icons.calendar_month_outlined,
+              size: 18,
+            ),
+            onSelected: (_) {
+              _showPeriodFilter();
             },
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: 24),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.error,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Icon(
-                Icons.delete_outline_rounded,
-                color: Colors.white,
-              ),
+            side: BorderSide(
+              color: theme.colorScheme.outlineVariant,
             ),
-            child: _TransferCard(
-              transfer: transfer,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNoResults() {
+    final theme = Theme.of(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        vertical: 60,
+        horizontal: 24,
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.search_off_rounded,
+            size: 58,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Aucun résultat',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
             ),
-          );
-        },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Aucun virement ne correspond à ta recherche '
+            'ou à ton filtre.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -189,7 +521,9 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 24,
+        ),
         children: [
           SizedBox(
             height: MediaQuery.of(context).size.height * 0.22,
@@ -216,7 +550,9 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
             'Les virements entre tes comptes apparaîtront ici.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant,
               fontSize: 15,
             ),
           ),
@@ -224,8 +560,12 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
           Center(
             child: FilledButton.icon(
               onPressed: _createTransfer,
-              icon: const Icon(Icons.swap_horiz_rounded),
-              label: const Text('Effectuer un virement'),
+              icon: const Icon(
+                Icons.swap_horiz_rounded,
+              ),
+              label: const Text(
+                'Effectuer un virement',
+              ),
             ),
           ),
         ],
@@ -260,19 +600,71 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
             error,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 24),
           Center(
             child: FilledButton.icon(
               onPressed: _refresh,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(
+                Icons.refresh_rounded,
+              ),
               label: const Text('Réessayer'),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SummaryItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final CrossAxisAlignment alignment;
+
+  const _SummaryItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.alignment = CrossAxisAlignment.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: alignment,
+      children: [
+        Icon(
+          icon,
+          size: 22,
+          color: theme.colorScheme.onPrimaryContainer,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: theme.colorScheme.onPrimaryContainer
+                .withValues(alpha: 0.75),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -330,7 +722,7 @@ class _TransferCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${transfer.amount.toStringAsFixed(2)}',
+                  transfer.amount.toStringAsFixed(2),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
@@ -345,7 +737,9 @@ class _TransferCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
+                color: theme
+                    .colorScheme
+                    .surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
@@ -359,7 +753,9 @@ class _TransferCard extends StatelessWidget {
                   ),
 
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                    ),
                     child: Icon(
                       Icons.arrow_forward_rounded,
                       color: theme.colorScheme.primary,
@@ -370,8 +766,10 @@ class _TransferCard extends StatelessWidget {
                     child: _AccountColumn(
                       label: 'Destination',
                       name: transfer.destinationAccountName,
-                      icon: Icons.account_balance_wallet_outlined,
-                      alignment: CrossAxisAlignment.end,
+                      icon: Icons
+                          .account_balance_wallet_outlined,
+                      alignment:
+                          CrossAxisAlignment.end,
                     ),
                   ),
                 ],
@@ -385,14 +783,18 @@ class _TransferCard extends StatelessWidget {
                 Icon(
                   Icons.calendar_today_outlined,
                   size: 14,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: theme
+                      .colorScheme
+                      .onSurfaceVariant,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   transfer.formattedDate,
                   style: TextStyle(
                     fontSize: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: theme
+                        .colorScheme
+                        .onSurfaceVariant,
                   ),
                 ),
               ],
@@ -433,9 +835,10 @@ class _AccountColumn extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Row(
-          mainAxisAlignment: alignment == CrossAxisAlignment.end
-              ? MainAxisAlignment.end
-              : MainAxisAlignment.start,
+          mainAxisAlignment:
+              alignment == CrossAxisAlignment.end
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
           children: [
             Icon(
               icon,
@@ -448,9 +851,10 @@ class _AccountColumn extends StatelessWidget {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                textAlign: alignment == CrossAxisAlignment.end
-                    ? TextAlign.end
-                    : TextAlign.start,
+                textAlign:
+                    alignment == CrossAxisAlignment.end
+                        ? TextAlign.end
+                        : TextAlign.start,
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,

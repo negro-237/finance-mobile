@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../transfers/models/transfer.dart';
 import '../models/dashboard.dart';
 import '../providers/dashboard_provider.dart';
 
@@ -14,16 +16,13 @@ class DashboardScreen extends ConsumerStatefulWidget {
       _DashboardScreenState();
 }
 
-class _DashboardScreenState
-    extends ConsumerState<DashboardScreen> {
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   void initState() {
     super.initState();
 
-    Future.microtask(() {
-      ref
-          .read(dashboardProvider.notifier)
-          .loadDashboard();
+    Future.microtask(() async {
+      await ref.read(dashboardProvider.notifier).loadDashboard();
     });
   }
 
@@ -32,11 +31,13 @@ class _DashboardScreenState
     final state = ref.watch(dashboardProvider);
 
     return Scaffold(
-      backgroundColor: Theme.of(context)
-          .colorScheme
-          .surfaceContainerLowest,
+      backgroundColor:
+          Theme.of(context).colorScheme.surfaceContainerLowest,
       appBar: _buildAppBar(context),
-      body: _buildBody(context, state),
+      body: _buildBody(
+        context,
+        state,
+      ),
     );
   }
 
@@ -49,8 +50,7 @@ class _DashboardScreenState
   ) {
     return AppBar(
       elevation: 0,
-      backgroundColor:
-          Theme.of(context).colorScheme.surface,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       titleSpacing: 20,
       title: const Row(
         children: [
@@ -69,12 +69,14 @@ class _DashboardScreenState
       actions: [
         IconButton(
           tooltip: 'Actualiser',
-          onPressed: () {
-            ref
+          onPressed: () async {
+            await ref
                 .read(dashboardProvider.notifier)
                 .refresh();
           },
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(
+            Icons.refresh_rounded,
+          ),
         ),
         const SizedBox(width: 8),
       ],
@@ -95,8 +97,7 @@ class _DashboardScreenState
       );
     }
 
-    if (state.error != null &&
-        state.dashboard == null) {
+    if (state.error != null && state.dashboard == null) {
       return _buildErrorState(
         context,
         state.error!,
@@ -110,8 +111,8 @@ class _DashboardScreenState
     }
 
     return RefreshIndicator(
-      onRefresh: () {
-        return ref
+      onRefresh: () async {
+        await ref
             .read(dashboardProvider.notifier)
             .refresh();
       },
@@ -120,8 +121,7 @@ class _DashboardScreenState
           context,
           constraints,
         ) {
-          final isDesktop =
-              constraints.maxWidth >= 1000;
+          final isDesktop = constraints.maxWidth >= 1000;
 
           final horizontalPadding =
               isDesktop ? 40.0 : 20.0;
@@ -146,8 +146,17 @@ class _DashboardScreenState
                     crossAxisAlignment:
                         CrossAxisAlignment.start,
                     children: [
+                      // ------------------------------------------------
+                      // HEADER
+                      // ------------------------------------------------
+
                       _buildHeader(context),
+
                       const SizedBox(height: 24),
+
+                      // ------------------------------------------------
+                      // SUMMARY
+                      // ------------------------------------------------
 
                       _buildSummaryCards(
                         context,
@@ -157,6 +166,10 @@ class _DashboardScreenState
 
                       const SizedBox(height: 28),
 
+                      // ------------------------------------------------
+                      // ACCOUNTS
+                      // ------------------------------------------------
+
                       _buildAccountsSection(
                         context,
                         dashboard,
@@ -164,12 +177,20 @@ class _DashboardScreenState
 
                       const SizedBox(height: 28),
 
+                      // ------------------------------------------------
+                      // BUDGETS
+                      // ------------------------------------------------
+
                       _buildBudgetsSection(
                         context,
                         dashboard,
                       ),
 
                       const SizedBox(height: 28),
+
+                      // ------------------------------------------------
+                      // CHARTS
+                      // ------------------------------------------------
 
                       _buildChartsSection(
                         context,
@@ -179,7 +200,22 @@ class _DashboardScreenState
 
                       const SizedBox(height: 28),
 
+                      // ------------------------------------------------
+                      // TRANSACTIONS
+                      // ------------------------------------------------
+
                       _buildTransactionsSection(
+                        context,
+                        dashboard,
+                      ),
+
+                      const SizedBox(height: 28),
+
+                      // ------------------------------------------------
+                      // TRANSFERS
+                      // ------------------------------------------------
+
+                      _buildTransfersSection(
                         context,
                         dashboard,
                       ),
@@ -344,10 +380,12 @@ class _DashboardScreenState
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius:
+            BorderRadius.circular(18),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding:
+            const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment:
               CrossAxisAlignment.start,
@@ -359,10 +397,13 @@ class _DashboardScreenState
                 Container(
                   width: 42,
                   height: 42,
-                  decoration: BoxDecoration(
+                  decoration:
+                      BoxDecoration(
                     color: data.isPrimary
-                        ? colorScheme.primaryContainer
-                        : colorScheme.surfaceContainerHighest,
+                        ? colorScheme
+                            .primaryContainer
+                        : colorScheme
+                            .surfaceContainerHighest,
                     borderRadius:
                         BorderRadius.circular(12),
                   ),
@@ -370,7 +411,8 @@ class _DashboardScreenState
                     data.icon,
                     color: data.isPrimary
                         ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
+                        : colorScheme
+                            .onSurfaceVariant,
                     size: 22,
                   ),
                 ),
@@ -389,7 +431,8 @@ class _DashboardScreenState
             ),
             const SizedBox(height: 5),
             FittedBox(
-              alignment: Alignment.centerLeft,
+              alignment:
+                  Alignment.centerLeft,
               fit: BoxFit.scaleDown,
               child: Text(
                 _formatMoney(data.value),
@@ -397,7 +440,8 @@ class _DashboardScreenState
                     .textTheme
                     .titleLarge
                     ?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight:
+                          FontWeight.bold,
                     ),
               ),
             ),
@@ -456,10 +500,10 @@ class _DashboardScreenState
         Theme.of(context).colorScheme;
 
     return Container(
-      margin: const EdgeInsets.only(
-        bottom: 10,
-      ),
-      padding: const EdgeInsets.all(14),
+      margin:
+          const EdgeInsets.only(bottom: 10),
+      padding:
+          const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colorScheme
             .surfaceContainerLowest,
@@ -490,8 +534,10 @@ class _DashboardScreenState
               children: [
                 Text(
                   account.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
+                  style:
+                      const TextStyle(
+                    fontWeight:
+                        FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -511,9 +557,13 @@ class _DashboardScreenState
             ),
           ),
           Text(
-            _formatMoney(account.balance),
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
+            _formatMoney(
+              account.balance,
+            ),
+            style:
+                const TextStyle(
+              fontWeight:
+                  FontWeight.bold,
               fontSize: 16,
             ),
           ),
@@ -571,7 +621,9 @@ class _DashboardScreenState
 
     return Padding(
       padding:
-          const EdgeInsets.only(bottom: 20),
+          const EdgeInsets.only(
+        bottom: 20,
+      ),
       child: Column(
         crossAxisAlignment:
             CrossAxisAlignment.start,
@@ -581,14 +633,17 @@ class _DashboardScreenState
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(
+                decoration:
+                    BoxDecoration(
                   color: colorScheme
                       .surfaceContainerHighest,
                   borderRadius:
                       BorderRadius.circular(10),
                 ),
                 child: Icon(
-                  _iconFromName(budget.icon),
+                  _iconFromName(
+                    budget.icon,
+                  ),
                   size: 20,
                 ),
               ),
@@ -596,8 +651,10 @@ class _DashboardScreenState
               Expanded(
                 child: Text(
                   budget.categoryName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
+                  style:
+                      const TextStyle(
+                    fontWeight:
+                        FontWeight.w600,
                   ),
                 ),
               ),
@@ -607,11 +664,16 @@ class _DashboardScreenState
                   horizontal: 9,
                   vertical: 5,
                 ),
-                decoration: BoxDecoration(
+                decoration:
+                    BoxDecoration(
                   color: statusColor
-                      .withValues(alpha: 0.12),
+                      .withValues(
+                    alpha: 0.12,
+                  ),
                   borderRadius:
-                      BorderRadius.circular(20),
+                      BorderRadius.circular(
+                    20,
+                  ),
                 ),
                 child: Text(
                   _budgetStatusLabel(
@@ -620,7 +682,8 @@ class _DashboardScreenState
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight:
+                        FontWeight.bold,
                   ),
                 ),
               ),
@@ -630,17 +693,20 @@ class _DashboardScreenState
           ClipRRect(
             borderRadius:
                 BorderRadius.circular(10),
-            child: LinearProgressIndicator(
+            child:
+                LinearProgressIndicator(
               value: percentage,
               minHeight: 9,
-              backgroundColor: colorScheme
-                  .surfaceContainerHighest,
+              backgroundColor:
+                  colorScheme
+                      .surfaceContainerHighest,
             ),
           ),
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment:
-                MainAxisAlignment.spaceBetween,
+                MainAxisAlignment
+                    .spaceBetween,
             children: [
               Text(
                 '${_formatMoney(budget.spent)} dépensés',
@@ -718,32 +784,34 @@ class _DashboardScreenState
     return _SectionCard(
       title: 'Dépenses par catégorie',
       icon: Icons.pie_chart_rounded,
-      child: dashboard.expensesByCategory.isEmpty
-          ? _buildSectionEmpty(
-              context,
-              'Aucune dépense ce mois-ci.',
-            )
-          : Column(
-              children: [
-                SizedBox(
-                  height: 230,
-                  child: _ExpensePieChart(
-                    expenses:
-                        dashboard.expensesByCategory,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                ...dashboard.expensesByCategory
-                    .take(6)
-                    .map(
-                      (expense) =>
-                          _buildExpenseLegend(
-                        context,
-                        expense,
+      child:
+          dashboard.expensesByCategory.isEmpty
+              ? _buildSectionEmpty(
+                  context,
+                  'Aucune dépense ce mois-ci.',
+                )
+              : Column(
+                  children: [
+                    SizedBox(
+                      height: 230,
+                      child: _ExpensePieChart(
+                        expenses: dashboard
+                            .expensesByCategory,
                       ),
                     ),
-              ],
-            ),
+                    const SizedBox(height: 20),
+                    ...dashboard
+                        .expensesByCategory
+                        .take(6)
+                        .map(
+                          (expense) =>
+                              _buildExpenseLegend(
+                            context,
+                            expense,
+                          ),
+                        ),
+                  ],
+                ),
     );
   }
 
@@ -753,18 +821,23 @@ class _DashboardScreenState
   ) {
     final color = _parseColor(
       expense.color,
-      Theme.of(context).colorScheme.primary,
+      Theme.of(context)
+          .colorScheme
+          .primary,
     );
 
     return Padding(
       padding:
-          const EdgeInsets.only(bottom: 10),
+          const EdgeInsets.only(
+        bottom: 10,
+      ),
       child: Row(
         children: [
           Container(
             width: 10,
             height: 10,
-            decoration: BoxDecoration(
+            decoration:
+                BoxDecoration(
               color: color,
               shape: BoxShape.circle,
             ),
@@ -776,9 +849,13 @@ class _DashboardScreenState
             ),
           ),
           Text(
-            _formatMoney(expense.amount),
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
+            _formatMoney(
+              expense.amount,
+            ),
+            style:
+                const TextStyle(
+              fontWeight:
+                  FontWeight.w600,
             ),
           ),
         ],
@@ -825,7 +902,8 @@ class _DashboardScreenState
               'Aucune transaction récente.',
             )
           : Column(
-              children: dashboard.recentTransactions
+              children: dashboard
+                  .recentTransactions
                   .map(
                     (transaction) =>
                         _buildTransactionItem(
@@ -854,10 +932,12 @@ class _DashboardScreenState
         : colorScheme.error;
 
     return Container(
-      margin: const EdgeInsets.only(
+      margin:
+          const EdgeInsets.only(
         bottom: 10,
       ),
-      padding: const EdgeInsets.all(12),
+      padding:
+          const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colorScheme
             .surfaceContainerLowest,
@@ -869,7 +949,8 @@ class _DashboardScreenState
           Container(
             width: 42,
             height: 42,
-            decoration: BoxDecoration(
+            decoration:
+                BoxDecoration(
               color: iconColor.withValues(
                 alpha: 0.12,
               ),
@@ -896,8 +977,10 @@ class _DashboardScreenState
                   maxLines: 1,
                   overflow:
                       TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
+                  style:
+                      const TextStyle(
+                    fontWeight:
+                        FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -922,7 +1005,234 @@ class _DashboardScreenState
             '${isIncome ? '+' : '-'}${_formatMoney(transaction.amount)}',
             style: TextStyle(
               color: iconColor,
-              fontWeight: FontWeight.bold,
+              fontWeight:
+                  FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // TRANSFERS
+  // ============================================================
+
+  Widget _buildTransfersSection(
+    BuildContext context,
+    Dashboard dashboard,
+  ) {
+    final transfers =
+        dashboard.recentTransfers.take(5).toList();
+
+    return _SectionCard(
+      title: 'Derniers virements',
+      icon: Icons.swap_horiz_rounded,
+      child: transfers.isEmpty
+          ? Column(
+              children: [
+                _buildSectionEmpty(
+                  context,
+                  'Aucun virement récent.',
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () {
+                    context.push(
+                      '/transactions/transfers',
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.swap_horiz_rounded,
+                  ),
+                  label: const Text(
+                    'Voir les virements',
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                ...transfers.map(
+                  (transfer) =>
+                      _buildDashboardTransferItem(
+                    context,
+                    transfer,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment:
+                      Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      context.push(
+                        '/transactions/transfers',
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 18,
+                    ),
+                    label: const Text(
+                      'Voir tous les virements',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildDashboardTransferItem(
+    BuildContext context,
+    TransferModel transfer,
+  ) {
+    final colorScheme =
+        Theme.of(context).colorScheme;
+
+    return Container(
+      margin:
+          const EdgeInsets.only(
+        bottom: 10,
+      ),
+      padding:
+          const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme
+            .surfaceContainerLowest,
+        borderRadius:
+            BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          // ------------------------------------------------------
+          // ICON
+          // ------------------------------------------------------
+
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: colorScheme
+                  .primaryContainer,
+              borderRadius:
+                  BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.swap_horiz_rounded,
+              color: colorScheme.primary,
+            ),
+          ),
+
+          const SizedBox(width: 12),
+
+          // ------------------------------------------------------
+          // INFOS
+          // ------------------------------------------------------
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment:
+                  CrossAxisAlignment.start,
+              children: [
+                Text(
+                  transfer.description
+                              ?.trim()
+                              .isNotEmpty ==
+                          true
+                      ? transfer.description!
+                      : 'Virement',
+                  maxLines: 1,
+                  overflow:
+                      TextOverflow.ellipsis,
+                  style:
+                      const TextStyle(
+                    fontWeight:
+                        FontWeight.w600,
+                  ),
+                ),
+
+                const SizedBox(height: 5),
+
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        transfer.sourceAccountName,
+                        maxLines: 1,
+                        overflow:
+                            TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(
+                              color: colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+
+                    Padding(
+                      padding:
+                          const EdgeInsets.symmetric(
+                        horizontal: 5,
+                      ),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color:
+                            colorScheme.primary,
+                      ),
+                    ),
+
+                    Flexible(
+                      child: Text(
+                        transfer.destinationAccountName,
+                        maxLines: 1,
+                        overflow:
+                            TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(
+                              color: colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 4),
+
+                Text(
+                  transfer.formattedDate,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(
+                        color: colorScheme
+                            .onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 10),
+
+          // ------------------------------------------------------
+          // MONTANT
+          // ------------------------------------------------------
+
+          Text(
+            _formatMoney(transfer.amount),
+            style: TextStyle(
+              fontWeight:
+                  FontWeight.bold,
+              color: colorScheme.primary,
             ),
           ),
         ],
@@ -940,9 +1250,11 @@ class _DashboardScreenState
   ) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding:
+            const EdgeInsets.all(24),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize:
+              MainAxisSize.min,
           children: [
             Icon(
               Icons.cloud_off_rounded,
@@ -954,21 +1266,24 @@ class _DashboardScreenState
             const SizedBox(height: 16),
             const Text(
               'Impossible de charger le tableau de bord',
-              textAlign: TextAlign.center,
+              textAlign:
+                  TextAlign.center,
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.bold,
+                fontWeight:
+                    FontWeight.bold,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               error,
-              textAlign: TextAlign.center,
+              textAlign:
+                  TextAlign.center,
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: () {
-                ref
+              onPressed: () async {
+                await ref
                     .read(
                       dashboardProvider
                           .notifier,
@@ -1010,6 +1325,8 @@ class _DashboardScreenState
       child: Center(
         child: Text(
           text,
+          textAlign:
+              TextAlign.center,
           style: Theme.of(context)
               .textTheme
               .bodyMedium
@@ -1032,11 +1349,13 @@ class _DashboardScreenState
   }
 
   String _formatDate(DateTime date) {
-    final day =
-        date.day.toString().padLeft(2, '0');
+    final day = date.day
+        .toString()
+        .padLeft(2, '0');
 
-    final month =
-        date.month.toString().padLeft(2, '0');
+    final month = date.month
+        .toString()
+        .padLeft(2, '0');
 
     return '$day/$month/${date.year}';
   }
@@ -1189,7 +1508,8 @@ class _SectionCard extends StatelessWidget {
             BorderRadius.circular(18),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding:
+            const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment:
               CrossAxisAlignment.start,
@@ -1206,9 +1526,11 @@ class _SectionCard extends StatelessWidget {
                 const SizedBox(width: 9),
                 Text(
                   title,
-                  style: const TextStyle(
+                  style:
+                      const TextStyle(
                     fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                    fontWeight:
+                        FontWeight.bold,
                   ),
                 ),
               ],
@@ -1226,7 +1548,8 @@ class _SectionCard extends StatelessWidget {
 // PIE CHART
 // ============================================================
 
-class _ExpensePieChart extends StatelessWidget {
+class _ExpensePieChart
+    extends StatelessWidget {
   final List<ExpenseByCategory> expenses;
 
   const _ExpensePieChart({
@@ -1235,42 +1558,54 @@ class _ExpensePieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = expenses.fold<double>(
+    final total =
+        expenses.fold<double>(
       0,
-      (sum, item) => sum + item.amount,
+      (sum, item) =>
+          sum + item.amount,
     );
 
     if (total <= 0) {
       return const Center(
-        child: Text('Aucune donnée'),
+        child: Text(
+          'Aucune donnée',
+        ),
       );
     }
 
     return CustomPaint(
-      painter: _ExpensePieChartPainter(
+      painter:
+          _ExpensePieChartPainter(
         expenses: expenses,
         total: total,
-        fallbackColor: Theme.of(context)
-            .colorScheme
-            .primary,
+        fallbackColor:
+            Theme.of(context)
+                .colorScheme
+                .primary,
       ),
       child: Center(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize:
+              MainAxisSize.min,
           children: [
             Text(
-              _formatStaticMoney(total),
-              style: const TextStyle(
+              _formatStaticMoney(
+                total,
+              ),
+              style:
+                  const TextStyle(
                 fontSize: 20,
-                fontWeight: FontWeight.bold,
+                fontWeight:
+                    FontWeight.bold,
               ),
             ),
             const SizedBox(height: 3),
             Text(
               'Total',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall,
+              style:
+                  Theme.of(context)
+                      .textTheme
+                      .bodySmall,
             ),
           ],
         ),
@@ -1308,15 +1643,21 @@ class _ExpensePieChartPainter
     );
 
     final radius =
-        math.min(size.width, size.height) / 2 -
-            10;
+        math.min(
+              size.width,
+              size.height,
+            ) /
+            2 -
+        10;
 
-    var startAngle = -math.pi / 2;
+    var startAngle =
+        -math.pi / 2;
 
     for (var i = 0;
         i < expenses.length;
         i++) {
-      final expense = expenses[i];
+      final expense =
+          expenses[i];
 
       final sweepAngle =
           (expense.amount / total) *
@@ -1331,9 +1672,11 @@ class _ExpensePieChartPainter
       );
 
       final paint = Paint()
-        ..style = PaintingStyle.stroke
+        ..style =
+            PaintingStyle.stroke
         ..strokeWidth = 32
-        ..strokeCap = StrokeCap.butt
+        ..strokeCap =
+            StrokeCap.butt
         ..color = color;
 
       canvas.drawArc(
@@ -1347,7 +1690,8 @@ class _ExpensePieChartPainter
         paint,
       );
 
-      startAngle += sweepAngle;
+      startAngle +=
+          sweepAngle;
     }
   }
 
@@ -1356,10 +1700,14 @@ class _ExpensePieChartPainter
     Color fallback,
     int index,
   ) {
-    if (color != null && color.isNotEmpty) {
+    if (color != null &&
+        color.isNotEmpty) {
       try {
         var hex =
-            color.replaceAll('#', '');
+            color.replaceAll(
+          '#',
+          '',
+        );
 
         if (hex.length == 6) {
           hex = 'FF$hex';
@@ -1383,14 +1731,18 @@ class _ExpensePieChartPainter
       Colors.red,
     ];
 
-    return colors[index % colors.length];
+    return colors[
+        index % colors.length];
   }
 
   @override
   bool shouldRepaint(
-    covariant _ExpensePieChartPainter oldDelegate,
+    covariant
+        _ExpensePieChartPainter
+            oldDelegate,
   ) {
-    return oldDelegate.expenses != expenses;
+    return oldDelegate.expenses !=
+        expenses;
   }
 }
 
@@ -1408,7 +1760,8 @@ class _MonthlyBarChart
 
   @override
   Widget build(BuildContext context) {
-    final maxValue = data.fold<double>(
+    final maxValue =
+        data.fold<double>(
       0,
       (max, item) => math.max(
         max,
@@ -1421,7 +1774,9 @@ class _MonthlyBarChart
 
     if (maxValue <= 0) {
       return const Center(
-        child: Text('Aucune donnée'),
+        child: Text(
+          'Aucune donnée',
+        ),
       );
     }
 
@@ -1429,24 +1784,30 @@ class _MonthlyBarChart
       children: [
         Expanded(
           child: CustomPaint(
-            painter: _MonthlyBarChartPainter(
+            painter:
+                _MonthlyBarChartPainter(
               data: data,
               maxValue: maxValue,
-              incomeColor: Colors.green,
-              expenseColor: Theme.of(context)
-                  .colorScheme
-                  .error,
-              gridColor: Theme.of(context)
-                  .colorScheme
-                  .outlineVariant,
+              incomeColor:
+                  Colors.green,
+              expenseColor:
+                  Theme.of(context)
+                      .colorScheme
+                      .error,
+              gridColor:
+                  Theme.of(context)
+                      .colorScheme
+                      .outlineVariant,
             ),
-            child: const SizedBox.expand(),
+            child:
+                const SizedBox.expand(),
           ),
         ),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment:
-              MainAxisAlignment.center,
+              MainAxisAlignment
+                  .center,
           children: [
             _ChartLegend(
               label: 'Revenus',
@@ -1466,7 +1827,8 @@ class _MonthlyBarChart
   }
 }
 
-class _ChartLegend extends StatelessWidget {
+class _ChartLegend
+    extends StatelessWidget {
   final String label;
   final Color color;
 
@@ -1482,7 +1844,8 @@ class _ChartLegend extends StatelessWidget {
         Container(
           width: 9,
           height: 9,
-          decoration: BoxDecoration(
+          decoration:
+              BoxDecoration(
             color: color,
             shape: BoxShape.circle,
           ),
@@ -1490,9 +1853,10 @@ class _ChartLegend extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall,
+          style:
+              Theme.of(context)
+                  .textTheme
+                  .bodySmall,
         ),
       ],
     );
@@ -1527,23 +1891,26 @@ class _MonthlyBarChartPainter
 
     final chartHeight =
         size.height -
-            topPadding -
-            bottomPadding;
+        topPadding -
+        bottomPadding;
 
     final chartWidth =
         size.width -
-            leftPadding -
-            rightPadding;
+        leftPadding -
+        rightPadding;
 
     final paint = Paint()
       ..strokeWidth = 1;
 
-    // Grid
+    // ----------------------------------------------------------
+    // GRID
+    // ----------------------------------------------------------
+
     for (var i = 0; i <= 4; i++) {
       final y =
           topPadding +
-              chartHeight -
-              (chartHeight / 4 * i);
+          chartHeight -
+          (chartHeight / 4 * i);
 
       paint.color = gridColor;
 
@@ -1553,7 +1920,8 @@ class _MonthlyBarChartPainter
           y,
         ),
         Offset(
-          size.width - rightPadding,
+          size.width -
+              rightPadding,
           y,
         ),
         paint,
@@ -1564,7 +1932,10 @@ class _MonthlyBarChartPainter
         chartWidth / data.length;
 
     final barWidth =
-        math.min(14.0, groupWidth * 0.22);
+        math.min(
+      14.0,
+      groupWidth * 0.22,
+    );
 
     for (var i = 0;
         i < data.length;
@@ -1573,15 +1944,17 @@ class _MonthlyBarChartPainter
 
       final centerX =
           leftPadding +
-              groupWidth * i +
-              groupWidth / 2;
+          groupWidth * i +
+          groupWidth / 2;
 
       final incomeHeight =
-          item.income / maxValue *
+          item.income /
+              maxValue *
               chartHeight;
 
       final expenseHeight =
-          item.expense / maxValue *
+          item.expense /
+              maxValue *
               chartHeight;
 
       final incomePaint = Paint()
@@ -1592,7 +1965,9 @@ class _MonthlyBarChartPainter
 
       final incomeRect =
           Rect.fromLTWH(
-        centerX - barWidth - 2,
+        centerX -
+            barWidth -
+            2,
         topPadding +
             chartHeight -
             incomeHeight,
@@ -1633,16 +2008,21 @@ class _MonthlyBarChartPainter
       );
 
       final monthText =
-          _monthShortName(item.month);
+          _monthShortName(
+        item.month,
+      );
 
-      final textPainter = TextPainter(
+      final textPainter =
+          TextPainter(
         text: TextSpan(
           text: monthText,
-          style: const TextStyle(
+          style:
+              const TextStyle(
             fontSize: 10,
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection:
+            TextDirection.ltr,
       );
 
       textPainter.layout();
@@ -1651,7 +2031,8 @@ class _MonthlyBarChartPainter
         canvas,
         Offset(
           centerX -
-              textPainter.width / 2,
+              textPainter.width /
+                  2,
           size.height - 18,
         ),
       );
@@ -1676,7 +2057,8 @@ class _MonthlyBarChartPainter
       'Déc',
     ];
 
-    if (month < 1 || month > 12) {
+    if (month < 1 ||
+        month > 12) {
       return '';
     }
 
@@ -1685,9 +2067,13 @@ class _MonthlyBarChartPainter
 
   @override
   bool shouldRepaint(
-    covariant _MonthlyBarChartPainter oldDelegate,
+    covariant
+        _MonthlyBarChartPainter
+            oldDelegate,
   ) {
-    return oldDelegate.data != data ||
-        oldDelegate.maxValue != maxValue;
+    return oldDelegate.data !=
+            data ||
+        oldDelegate.maxValue !=
+            maxValue;
   }
 }
