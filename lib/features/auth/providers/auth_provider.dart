@@ -88,7 +88,8 @@ class AuthNotifier extends Notifier<AuthState> {
     );
 
     try {
-      final refreshToken = await _tokenStorage.getRefreshToken();
+      final refreshToken =
+          await _tokenStorage.getRefreshToken();
 
       if (refreshToken == null || refreshToken.isEmpty) {
         state = state.copyWith(
@@ -98,14 +99,12 @@ class AuthNotifier extends Notifier<AuthState> {
         return;
       }
 
-      // Pour le moment, la présence du refresh token
-      // signifie qu'une session existe.
-      //
-      // Si le token est expiré/invalide, ApiClient le détectera
-      // lors du prochain appel API et supprimera les tokens.
+      final user = await _repository.getMe();
+
       state = state.copyWith(
         status: AuthStatus.authenticated,
         isLoading: false,
+        user: user,
       );
     } catch (e) {
       await _tokenStorage.clearTokens();

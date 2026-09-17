@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../auth/providers/auth_provider.dart';
 
@@ -76,7 +77,31 @@ class ProfileScreen extends ConsumerWidget {
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                   ),
-                  onTap: () {},
+                  onTap: () {
+                    context.push('/profile/info');
+                  },
+                ),
+
+                const Divider(
+                  height: 1,
+                ),
+
+                ListTile(
+                  leading: const Icon(
+                    Icons.category_outlined,
+                  ),
+                  title: const Text(
+                    'Catégories',
+                  ),
+                  subtitle: const Text(
+                    'Gérer vos catégories de revenus et dépenses',
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                  ),
+                  onTap: () {
+                    context.push('/profile/categories');
+                  },
                 ),
 
                 const Divider(
@@ -93,7 +118,9 @@ class ProfileScreen extends ConsumerWidget {
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                   ),
-                  onTap: () {},
+                  onTap: () {
+                    context.push('/profile/settings');
+                  },
                 ),
 
                 const Divider(
@@ -110,7 +137,15 @@ class ProfileScreen extends ConsumerWidget {
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                   ),
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Les notifications seront disponibles prochainement.',
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

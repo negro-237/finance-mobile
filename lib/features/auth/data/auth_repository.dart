@@ -4,6 +4,7 @@ import '../../../core/config/api_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/storage/token_storage.dart';
 import '../models/auth_response.dart';
+import '../models/user.dart';
 
 class AuthRepository {
   final ApiClient apiClient;
@@ -28,7 +29,6 @@ class AuthRepository {
 
     final authResponse =
         AuthResponse.fromJson(response.data);
-  debugPrint('dddddddddd ${response.data}');
 
     await tokenStorage.saveTokens(
       accessToken: authResponse.accessToken,
@@ -36,6 +36,16 @@ class AuthRepository {
     );
 
     return authResponse;
+  }
+
+  Future<User> getMe() async {
+    final response = await apiClient.dio.get(
+      ApiConfig.me
+    );
+
+    return User.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
    Future<void> register({

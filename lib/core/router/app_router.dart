@@ -7,9 +7,14 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
+import '../../features/budgets/presentation/budget_form_screen.dart';
 import '../../features/budgets/presentation/budgets_screen.dart';
+import '../../features/categories/models/category.dart';
+import '../../features/categories/presentation/categories_screen.dart';
+import '../../features/categories/presentation/category_form_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/profile/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/add_transaction_screen.dart';
 import '../../features/transactions/presentation/transactions_screen.dart';
 import '../navigation/main_navigation_screen.dart';
@@ -17,6 +22,7 @@ import '../../features/accounts/presentation/account_form_screen.dart';
 import '../../features/accounts/models/account.dart';
 import '../../features/transfers/presentation/add_transfer_screen.dart';
 import '../../features/transfers/presentation/transfers_screen.dart';
+import '../../features/profile/presentation/profile_info_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -208,6 +214,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ) {
                   return const BudgetsScreen();
                 },
+                routes: [
+                  GoRoute(
+                    path: 'add',
+                    builder: (context, state) {
+                      return const BudgetFormScreen();
+                    },
+                  ),
+                ]        
               ),
             ],
           ),
@@ -278,6 +292,80 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ) {
                   return const ProfileScreen();
                 },
+                routes: [
+
+                  GoRoute(
+                    path: 'info',
+                    builder: (context, state) {
+                      return const ProfileInfoScreen();
+                    },
+                  ),
+
+                  GoRoute(
+                    path: 'settings',
+                    builder: (context, state) {
+                      return const SettingsScreen();
+                    },
+                  ),
+                  // ====================================================
+                  // CATÉGORIES
+                  // ====================================================
+
+                  GoRoute(
+                    path: 'categories',
+                    builder: (
+                      context,
+                      state,
+                    ) {
+                      return const CategoriesScreen();
+                    },
+                    routes: [
+                      // Ajouter une catégorie
+                      GoRoute(
+                        path: 'add',
+                        builder: (
+                          context,
+                          state,
+                        ) {
+                          return const CategoryFormScreen();
+                        },
+                      ),
+
+                      // Modifier une catégorie
+                      GoRoute(
+                        path: ':id/edit',
+                        builder: (
+                          context,
+                          state,
+                        ) {
+                          final id = int.tryParse(
+                            state.pathParameters['id'] ?? '',
+                          );
+
+                          final category =
+                              state.extra is CategoryModel
+                                  ? state.extra as CategoryModel
+                                  : null;
+
+                          if (id == null && category == null) {
+                            return const Scaffold(
+                              body: Center(
+                                child: Text(
+                                  'Catégorie invalide.',
+                                ),
+                              ),
+                            );
+                          }
+
+                          return CategoryFormScreen(
+                            category: category,
+                            categoryId: id,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
