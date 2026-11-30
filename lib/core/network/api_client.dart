@@ -4,13 +4,13 @@ import '../config/api_config.dart';
 import '../storage/token_storage.dart';
 
 class ApiClient {
+  static const skipAuthRefresh = 'skipAuthRefresh';
+
   final TokenStorage tokenStorage;
 
   late final Dio dio;
 
-  ApiClient({
-    required this.tokenStorage,
-  }) {
+  ApiClient({required this.tokenStorage}) {
     dio = Dio(
       BaseOptions(
         baseUrl: ApiConfig.baseUrl,
@@ -37,14 +37,8 @@ class ApiClient {
 
         onError: (error, handler) async {
           // On ne tente le refresh que pour une erreur 401
-          if (error.response?.statusCode != 401) {
-            handler.next(error);
-            return;
-          }
-
-          // Évite une boucle infinie si la requête rejouée retourne encore 401
-          if (error.requestOptions.extra['retried'] == true) {
-            await tokenStorage.clearTokens();
+          if (error.response?.statusCode != 401 ||
+              error.requestOptions.extra[skipAuthRefresh] == true) {
             handler.next(error);
             return;
           }
@@ -57,62 +51,55 @@ class ApiClient {
             return;
           }
 
+          // La relance doit aussi rester hors de la file des erreurs de Dio.
+          final recoveryDio = Dio(dio.options)
+            ..httpClientAdapter = dio.httpClientAdapter;
+          final String newAccessToken;
           try {
-            // Dio séparé pour le refresh afin que cette requête
-            // ne repasse pas dans le même interceptor.
-            final refreshDio = Dio(
-              BaseOptions(
-                baseUrl: ApiConfig.baseUrl,
-                connectTimeout: const Duration(seconds: 10),
-                receiveTimeout: const Duration(seconds: 10),
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json',
-                },
-              ),
-            );
-
-            final response = await refreshDio.post(
+            final response = await recoveryDio.post(
               ApiConfig.refresh,
-              data: {
-                'refreshToken': refreshToken,
-              },
+              data: {'refreshToken': refreshToken},
             );
 
-            final newAccessToken = response.data['accessToken'];
+            final accessToken = response.data['accessToken'];
             final newRefreshToken = response.data['refreshToken'];
 
-            if (newAccessToken == null || newRefreshToken == null) {
+            if (accessToken is! String ||
+                accessToken.isEmpty ||
+                newRefreshToken is! String ||
+                newRefreshToken.isEmpty) {
               throw Exception('Invalid refresh response');
             }
+            newAccessToken = accessToken;
 
             // IMPORTANT :
             // ton backend fait une rotation du refresh token,
             // donc on sauvegarde les DEUX nouveaux tokens.
             await tokenStorage.saveTokens(
-              accessToken: newAccessToken.toString(),
-              refreshToken: newRefreshToken.toString(),
+              accessToken: newAccessToken,
+              refreshToken: newRefreshToken,
             );
-
-            // Rejouer la requête originale avec le nouveau token
-            final requestOptions = error.requestOptions;
-
-            requestOptions.headers['Authorization'] =
-                'Bearer $newAccessToken';
-
-            requestOptions.extra['retried'] = true;
-
-            final retryResponse = await dio.fetch(requestOptions);
-
-            handler.resolve(retryResponse);
           } on DioException catch (refreshError) {
             // Le refresh token est invalide/expiré
             await tokenStorage.clearTokens();
 
             handler.next(refreshError);
+            return;
           } catch (_) {
             await tokenStorage.clearTokens();
             handler.next(error);
+            return;
+          }
+
+          final requestOptions = error.requestOptions;
+          requestOptions.headers['Authorization'] = 'Bearer $newAccessToken';
+          try {
+            handler.resolve(await recoveryDio.fetch(requestOptions));
+          } on DioException catch (retryError) {
+            if (retryError.response?.statusCode == 401) {
+              await tokenStorage.clearTokens();
+            }
+            handler.next(retryError);
           }
         },
       ),

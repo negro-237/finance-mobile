@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/finance_theme.dart';
+import '../../../core/widgets/finance_mark.dart';
 import '../../transfers/models/transfer.dart';
 import '../models/dashboard.dart';
 import '../providers/dashboard_provider.dart';
@@ -32,7 +34,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Scaffold(
       backgroundColor:
-          Theme.of(context).colorScheme.surfaceContainerLowest,
+          Theme.of(context).colorScheme.surface,
       appBar: _buildAppBar(context),
       body: _buildBody(
         context,
@@ -54,9 +56,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       titleSpacing: 20,
       title: const Row(
         children: [
-          Icon(
-            Icons.account_balance_wallet_rounded,
-          ),
+          FinanceMark(size: 30),
           SizedBox(width: 10),
           Text(
             'Finance',
@@ -161,7 +161,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       _buildSummaryCards(
                         context,
                         dashboard,
-                        isDesktop,
                       ),
 
                       const SizedBox(height: 28),
@@ -294,18 +293,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildSummaryCards(
     BuildContext context,
     Dashboard dashboard,
-    bool isDesktop,
   ) {
     final summary = dashboard.summary;
 
     final cards = [
-      _SummaryCardData(
-        title: 'Solde total',
-        value: summary.totalBalance,
-        icon: Icons.account_balance_wallet_rounded,
-        subtitle: 'Tous vos comptes',
-        isPrimary: true,
-      ),
       _SummaryCardData(
         title: 'Revenus',
         value: summary.monthlyIncome,
@@ -324,48 +315,95 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         icon: Icons.savings_rounded,
         subtitle:
             '${summary.monthlySavingsPercentage.toStringAsFixed(1)} % d’épargne',
+        accent: true,
       ),
     ];
 
-    if (isDesktop) {
-      return Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
-        children: cards
-            .map(
-              (card) => Expanded(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.only(right: 14),
-                  child: _buildSummaryCard(
-                    context,
-                    card,
+    return Column(
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildBalanceCard(context, summary.totalBalance),
+        IntrinsicHeight(
+          child: Row(
+            spacing: 10,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final card in cards)
+                Expanded(child: _buildSummaryCard(context, card)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBalanceCard(BuildContext context, double balance) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [FinanceTheme.petrol, Color(0xFF24574D)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Solde total',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: FinanceTheme.ivory,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: FinanceTheme.ivory.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: FinanceTheme.lightOchre,
+                    size: 22,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            FittedBox(
+              alignment: Alignment.centerLeft,
+              fit: BoxFit.scaleDown,
+              child: Text(
+                _formatMoney(balance),
+                style: textTheme.displaySmall?.copyWith(
+                  color: FinanceTheme.ivory,
+                  fontSize: 42,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            )
-            .toList(),
-      );
-    }
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics:
-          const NeverScrollableScrollPhysics(),
-      itemCount: cards.length,
-      gridDelegate:
-          const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 1.45,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Tous vos comptes',
+              style: textTheme.bodyMedium?.copyWith(
+                color: FinanceTheme.ivory.withValues(alpha: 0.82),
+              ),
+            ),
+          ],
+        ),
       ),
-      itemBuilder: (context, index) {
-        return _buildSummaryCard(
-          context,
-          cards[index],
-        );
-      },
     );
   }
 
@@ -385,7 +423,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       child: Padding(
         padding:
-            const EdgeInsets.all(18),
+            const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment:
               CrossAxisAlignment.start,
@@ -395,30 +433,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   MainAxisAlignment.spaceBetween,
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 34,
+                  height: 34,
                   decoration:
                       BoxDecoration(
-                    color: data.isPrimary
-                        ? colorScheme
-                            .primaryContainer
-                        : colorScheme
-                            .surfaceContainerHighest,
+                    color: data.accent
+                        ? colorScheme.secondaryContainer
+                        : colorScheme.primaryContainer,
                     borderRadius:
                         BorderRadius.circular(12),
                   ),
                   child: Icon(
                     data.icon,
-                    color: data.isPrimary
-                        ? colorScheme.primary
-                        : colorScheme
-                            .onSurfaceVariant,
-                    size: 22,
+                    color: data.accent ? colorScheme.secondary : colorScheme.primary,
+                    size: 18,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 10),
             Text(
               data.title,
               style: Theme.of(context)
@@ -438,7 +471,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 _formatMoney(data.value),
                 style: Theme.of(context)
                     .textTheme
-                    .titleLarge
+                    .titleMedium
                     ?.copyWith(
                       fontWeight:
                           FontWeight.bold,
@@ -1371,7 +1404,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             .error;
 
       case 'WARNING':
-        return Colors.orange;
+        return Theme.of(context).colorScheme.secondary;
 
       case 'ON_TRACK':
       default:
@@ -1472,14 +1505,14 @@ class _SummaryCardData {
   final double value;
   final IconData icon;
   final String subtitle;
-  final bool isPrimary;
+  final bool accent;
 
   const _SummaryCardData({
     required this.title,
     required this.value,
     required this.icon,
     required this.subtitle,
-    this.isPrimary = false,
+    this.accent = false,
   });
 }
 
@@ -1524,13 +1557,13 @@ class _SectionCard extends StatelessWidget {
                       .primary,
                 ),
                 const SizedBox(width: 9),
-                Text(
-                  title,
-                  style:
-                      const TextStyle(
-                    fontSize: 17,
-                    fontWeight:
-                        FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -1788,12 +1821,8 @@ class _MonthlyBarChart
                 _MonthlyBarChartPainter(
               data: data,
               maxValue: maxValue,
-              incomeColor:
-                  Colors.green,
-              expenseColor:
-                  Theme.of(context)
-                      .colorScheme
-                      .error,
+              incomeColor: FinanceTheme.petrol,
+              expenseColor: FinanceTheme.ochre,
               gridColor:
                   Theme.of(context)
                       .colorScheme
@@ -1809,16 +1838,14 @@ class _MonthlyBarChart
               MainAxisAlignment
                   .center,
           children: [
-            _ChartLegend(
+            const _ChartLegend(
               label: 'Revenus',
-              color: Colors.green,
+              color: FinanceTheme.petrol,
             ),
             const SizedBox(width: 20),
-            _ChartLegend(
+            const _ChartLegend(
               label: 'Dépenses',
-              color: Theme.of(context)
-                  .colorScheme
-                  .error,
+              color: FinanceTheme.ochre,
             ),
           ],
         ),

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
-import '../../../core/network/api_client.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../data/dashboard_repository.dart';
 import '../models/dashboard.dart';

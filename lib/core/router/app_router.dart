@@ -13,6 +13,7 @@ import '../../features/categories/models/category.dart';
 import '../../features/categories/presentation/categories_screen.dart';
 import '../../features/categories/presentation/category_form_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
+import '../../features/onboarding/providers/onboarding_provider.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/add_transaction_screen.dart';
@@ -23,34 +24,68 @@ import '../../features/accounts/models/account.dart';
 import '../../features/transfers/presentation/add_transfer_screen.dart';
 import '../../features/transfers/presentation/transfers_screen.dart';
 import '../../features/profile/presentation/profile_info_screen.dart';
+import '../../features/onboarding/presentation/onboarding_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/loading',
 
     redirect: (context, state) {
+      final onboardingState = ref.read(onboardingProvider);
       final authState = ref.read(authProvider);
 
-      final status = authState.status;
+      final location = state.matchedLocation;
 
-      final location =
-          state.matchedLocation;
+      final isOnboardingPage = location == '/onboarding';
 
       final isAuthPage =
           location == '/login' ||
           location == '/register' ||
           location == '/verify-email';
 
-      if (status == AuthStatus.checking) {
-        if (isAuthPage) {
+      // ------------------------------------------------------------
+      // ONBOARDING EN COURS DE VÉRIFICATION
+      // ------------------------------------------------------------
+
+      if (onboardingState.isChecking) {
+        if (location == '/loading') {
           return null;
         }
 
         return '/loading';
       }
 
-      if (status == AuthStatus.authenticated) {
+      // ------------------------------------------------------------
+      // ONBOARDING NON TERMINÉ
+      // ------------------------------------------------------------
+
+      if (onboardingState.isNotCompleted) {
+        if (isOnboardingPage) {
+          return null;
+        }
+
+        return '/onboarding';
+      }
+
+      // ------------------------------------------------------------
+      // ONBOARDING TERMINÉ
+      // ------------------------------------------------------------
+
+      if (authState.status == AuthStatus.checking) {
+        if (location == '/loading') {
+          return null;
+        }
+
+        return '/loading';
+      }
+
+      // ------------------------------------------------------------
+      // UTILISATEUR AUTHENTIFIÉ
+      // ------------------------------------------------------------
+
+      if (authState.status == AuthStatus.authenticated) {
         if (isAuthPage ||
+            isOnboardingPage ||
             location == '/loading') {
           return '/dashboard';
         }
@@ -58,7 +93,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      if (status == AuthStatus.unauthenticated) {
+      // ------------------------------------------------------------
+      // UTILISATEUR NON AUTHENTIFIÉ
+      // ------------------------------------------------------------
+
+      if (authState.status == AuthStatus.unauthenticated) {
+        if (isOnboardingPage ||
+            location == '/loading') {
+          return '/login';
+        }
+
         if (!isAuthPage) {
           return '/login';
         }
@@ -70,6 +114,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
 
     routes: [
+
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
       // ========================================================
       // LOADING
       // ========================================================
@@ -127,6 +176,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
           return VerifyEmailScreen(
             email: email,
+            created: state.uri.queryParameters['created'] == '1',
+            emailSent: switch (state.uri.queryParameters['sent']) {
+              '1' => true,
+              '0' => false,
+              _ => null,
+            },
           );
         },
       ),
@@ -376,6 +431,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   ref.listen<AuthState>(
     authProvider,
+    (
+      previous,
+      next,
+    ) {
+      router.refresh();
+    },
+  );
+
+  ref.listen<OnboardingState>(
+    onboardingProvider,
     (
       previous,
       next,

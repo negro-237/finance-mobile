@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
+import 'core/theme/finance_theme.dart';
 import 'features/auth/providers/auth_provider.dart';
+import 'features/onboarding/providers/onboarding_provider.dart';
 
 void main() {
   runApp(
@@ -24,9 +26,20 @@ class _FinanceAppState extends ConsumerState<FinanceApp> {
   void initState() {
     super.initState();
 
-    Future.microtask(() {
-      ref.read(authProvider.notifier).restoreSession();
-    });
+    Future.microtask(_initializeApp);
+  }
+
+  Future<void> _initializeApp() async {
+    final onboardingNotifier =
+        ref.read(onboardingProvider.notifier);
+
+    await onboardingNotifier.initialize();
+
+    final onboardingState = ref.read(onboardingProvider);
+
+    if (onboardingState.isCompleted) {
+      await ref.read(authProvider.notifier).restoreSession();
+    }
   }
 
   @override
@@ -37,6 +50,7 @@ class _FinanceAppState extends ConsumerState<FinanceApp> {
       title: 'Finance App',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
+      theme: FinanceTheme.light,
     );
   }
 }

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../categories/models/category.dart';
-import '../../categories/data/category_repository.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/budget.dart';
 import '../providers/budget_provider.dart';

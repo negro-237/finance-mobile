@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/finance_mark.dart';
+import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
-import 'register_screen.dart';
+import 'verify_email_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  ConsumerState<LoginScreen> createState() =>
-      _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState
-    extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _emailController = TextEditingController();
@@ -32,54 +33,30 @@ class _LoginScreenState
       return;
     }
 
+    final email = _emailController.text.trim();
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     final authNotifier = ref.read(authProvider.notifier);
 
     try {
       await authNotifier.login(
-        email: _emailController.text.trim(),
+        email: email,
         password: _passwordController.text,
       );
-
-      // Ne rien faire ici.
-      //
-      // GoRouter détecte que l'utilisateur est authentifié
-      // et redirige automatiquement vers /dashboard.
+    } on EmailVerificationRequired {
+      if (!mounted) return;
+      context.go(VerifyEmailScreen.location(email));
     } catch (_) {
-
-      /* if (!mounted) return;
-
+      if (!mounted) return;
       final error = ref.read(authProvider).error;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error ?? 'Identifiants invalides.',
-          ),
-        ),
-      );*/
+      messenger.showSnackBar(
+        SnackBar(content: Text(error ?? 'Connexion impossible.')),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-
-    ref.listen<AuthState>(
-      authProvider,
-      (previous, next) {
-        if (!mounted) return;
-
-        if (next.error != null && next.error!.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(next.error!),
-            ),
-          );
-        }
-      },
-    );
-
-    final isLoading =
-        ref.watch(authProvider).isLoading;
+    final isLoading = ref.watch(authProvider).isLoading;
 
     return Scaffold(
       body: SafeArea(
@@ -89,23 +66,16 @@ class _LoginScreenState
             child: Form(
               key: _formKey,
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.account_balance_wallet,
-                    size: 80,
-                  ),
+                  const Center(child: FinanceMark(size: 82)),
 
                   const SizedBox(height: 24),
 
                   const Text(
                     'Finance',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold),
                   ),
 
                   const SizedBox(height: 8),
@@ -119,15 +89,13 @@ class _LoginScreenState
 
                   TextFormField(
                     controller: _emailController,
-                    keyboardType:
-                        TextInputType.emailAddress,
+                    keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(
                       labelText: 'Adresse email',
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) {
-                      if (value == null ||
-                          value.trim().isEmpty) {
+                      if (value == null || value.trim().isEmpty) {
                         return 'Email requis';
                       }
 
@@ -145,8 +113,7 @@ class _LoginScreenState
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) {
-                      if (value == null ||
-                          value.isEmpty) {
+                      if (value == null || value.isEmpty) {
                         return 'Mot de passe requis';
                       }
 
@@ -157,16 +124,12 @@ class _LoginScreenState
                   const SizedBox(height: 24),
 
                   FilledButton(
-                    onPressed:
-                        isLoading ? null : _login,
+                    onPressed: isLoading ? null : _login,
                     child: isLoading
                         ? const SizedBox(
                             height: 20,
                             width: 20,
-                            child:
-                                CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Text('Se connecter'),
                   ),
@@ -174,18 +137,8 @@ class _LoginScreenState
                   const SizedBox(height: 16),
 
                   TextButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              const RegisterScreen(),
-                        ),
-                      );
-                    },
-                    child: const Text(
-                      'Créer un compte',
-                    ),
+                    onPressed: () => context.push('/register'),
+                    child: const Text('Créer un compte'),
                   ),
                 ],
               ),

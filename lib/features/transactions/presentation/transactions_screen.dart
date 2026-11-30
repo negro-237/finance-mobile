@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_application_1/features/transactions/presentation/add_transaction_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -668,7 +667,7 @@ class _TransactionsScreenState
             transaction.id,
           );
 
-      if (!mounted) {
+      if (!mounted || !context.mounted) {
         return true;
       }
 
@@ -683,7 +682,7 @@ class _TransactionsScreenState
 
       return true;
     } catch (_) {
-      if (!mounted) {
+      if (!mounted || !context.mounted) {
         return false;
       }
 
