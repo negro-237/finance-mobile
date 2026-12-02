@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
+import '../../accounts/providers/account_provider.dart';
 import '../models/budget.dart';
 import '../providers/budget_provider.dart';
 
@@ -29,7 +31,7 @@ class _BudgetsScreenState
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadBudgets();
+      _refresh();
     });
   }
 
@@ -43,7 +45,10 @@ class _BudgetsScreenState
   }
 
   Future<void> _refresh() async {
-    await _loadBudgets();
+    await Future.wait([
+      _loadBudgets(),
+      ref.read(accountProvider.notifier).loadAccounts(),
+    ]);
   }
 
   void _previousMonth() {
@@ -140,6 +145,7 @@ class _BudgetsScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(budgetProvider);
+    final accounts = ref.watch(accountProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -159,7 +165,7 @@ class _BudgetsScreenState
 
       body: RefreshIndicator(
         onRefresh: _refresh,
-        child: _buildBody(context, state),
+        child: _buildBody(context, state, accounts),
       ),
 
       floatingActionButton: FloatingActionButton(
@@ -183,6 +189,7 @@ class _BudgetsScreenState
   Widget _buildBody(
     BuildContext context,
     BudgetState state,
+    AccountState accounts,
   ) {
     if (state.isLoading &&
         state.budgets.isEmpty) {
@@ -236,6 +243,7 @@ class _BudgetsScreenState
       );
     }
 
+    final currency = accounts.budgetCurrency;
     return ListView(
       physics:
           const AlwaysScrollableScrollPhysics(),
@@ -245,7 +253,12 @@ class _BudgetsScreenState
 
         const SizedBox(height: 16),
 
-        _buildSummary(context),
+        if (currency != null)
+          _buildSummary(context, currency)
+        else if (accounts.error != null)
+          const Text('Impossible de vérifier la devise des comptes. Actualisez pour réessayer.')
+        else if (accounts.hasLoaded && !accounts.isLoading)
+          const Text('Le suivi des dépenses est disponible avec une seule devise de compte.'),
 
         const SizedBox(height: 20),
 
@@ -267,6 +280,7 @@ class _BudgetsScreenState
                 const EdgeInsets.only(bottom: 12),
             child: _BudgetCard(
               budget: budget,
+              currency: currency,
               onEdit: () => _editBudget(budget),
               onDelete: () =>
                   _deleteBudget(budget),
@@ -348,6 +362,7 @@ class _BudgetsScreenState
 
   Widget _buildSummary(
     BuildContext context,
+    String currency,
   ) {
     final totalBudget = _totalBudget;
     final totalSpent = _totalSpent;
@@ -380,7 +395,7 @@ class _BudgetsScreenState
                         Icons.account_balance_wallet_outlined,
                     label: 'Budget',
                     value:
-                        _formatMoney(totalBudget),
+                        formatMoney(totalBudget, currency),
                   ),
                 ),
 
@@ -390,7 +405,7 @@ class _BudgetsScreenState
                         Icons.shopping_cart_outlined,
                     label: 'Dépensé',
                     value:
-                        _formatMoney(totalSpent),
+                        formatMoney(totalSpent, currency),
                   ),
                 ),
 
@@ -400,9 +415,7 @@ class _BudgetsScreenState
                         Icons.savings_outlined,
                     label: 'Restant',
                     value:
-                        _formatMoney(
-                      totalRemaining,
-                    ),
+                        formatMoney(totalRemaining, currency),
                   ),
                 ),
               ],
@@ -414,9 +427,8 @@ class _BudgetsScreenState
               mainAxisAlignment:
                   MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Utilisation globale',
-                ),
+                const Expanded(child: Text('Utilisation globale')),
+                const SizedBox(width: 8),
                 Text(
                   '${_overallPercentage.toStringAsFixed(1)} %',
                   style: const TextStyle(
@@ -532,9 +544,6 @@ class _BudgetsScreenState
     }
   }
 
-  String _formatMoney(double amount) {
-    return '${amount.toStringAsFixed(2)} \$';
-  }
 }
 
 // ============================================================
@@ -543,11 +552,13 @@ class _BudgetsScreenState
 
 class _BudgetCard extends StatelessWidget {
   final BudgetModel budget;
+  final String? currency;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   const _BudgetCard({
     required this.budget,
+    required this.currency,
     required this.onEdit,
     required this.onDelete,
   });
@@ -589,7 +600,7 @@ class _BudgetCard extends StatelessWidget {
                             ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
+                      if (currency != null) Text(
                         budget.statusLabel,
                         style: theme
                             .textTheme
@@ -649,68 +660,56 @@ class _BudgetCard extends StatelessWidget {
             const SizedBox(height: 16),
 
             Row(
-              mainAxisAlignment:
-                  MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '${budget.formattedSpent} dépensé',
-                ),
-                Text(
-                  '${budget.formattedBudget} budget',
-                  style: theme
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(
-                        fontWeight:
-                            FontWeight.w600,
-                      ),
+                if (currency != null) ...[
+                  Expanded(
+                    child: Text('${formatMoney(budget.spent, currency)} dépensé'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    '${formatMoney(budget.budget, currency)} budget',
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),
-
-            const SizedBox(height: 8),
-
-            ClipRRect(
-              borderRadius:
-                  BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value:
-                    (percentage / 100)
-                        .clamp(0.0, 1.0),
-                minHeight: 9,
+            if (currency != null) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: (percentage / 100).clamp(0.0, 1.0),
+                  minHeight: 9,
+                ),
               ),
-            ),
-
-            const SizedBox(height: 8),
-
-            Row(
-              mainAxisAlignment:
-                  MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${budget.percentage.toStringAsFixed(1)} % utilisé',
-                  style: theme
-                      .textTheme
-                      .bodySmall,
-                ),
-                Text(
-                  '${budget.formattedRemaining} restant',
-                  style: theme
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(
-                        fontWeight:
-                            FontWeight.w600,
-                        color:
-                            budget.remaining < 0
-                                ? theme
-                                    .colorScheme
-                                    .error
-                                : null,
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${budget.percentage.toStringAsFixed(1)} % utilisé',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${formatMoney(budget.remaining, currency)} restant',
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: budget.remaining < 0 ? theme.colorScheme.error : null,
                       ),
-                ),
-              ],
-            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

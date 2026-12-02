@@ -25,15 +25,24 @@ class AccountFormScreen extends ConsumerStatefulWidget {
 
 class _AccountFormScreenState
     extends ConsumerState<AccountFormScreen> {
+  static const _customCurrency = '_custom';
+  static const _currencies = {
+    'XAF': 'XAF — Franc CFA (BEAC)',
+    'XOF': 'XOF — Franc CFA (BCEAO)',
+    'EUR': 'EUR — Euro',
+    'CAD': 'CAD — Dollar canadien',
+    'USD': 'USD — Dollar américain',
+  };
+
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
   final _descriptionController =
       TextEditingController();
-  final _currencyController =
-      TextEditingController(text: 'CAD');
+  final _customCurrencyController = TextEditingController();
 
   String _type = 'BANK';
+  String _currency = AccountModel.defaultCurrency;
 
   bool _isSaving = false;
   bool _isLoadingAccount = false;
@@ -60,7 +69,9 @@ class _AccountFormScreenState
     _nameController.text = account.name;
     _descriptionController.text =
         account.description ?? '';
-    _currencyController.text = account.currency;
+    final currency = account.currency.trim().toUpperCase();
+    _currency = _currencies.containsKey(currency) ? currency : _customCurrency;
+    _customCurrencyController.text = _currency == _customCurrency ? currency : '';
 
     _type = account.type;
 
@@ -100,7 +111,7 @@ class _AccountFormScreenState
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
-    _currencyController.dispose();
+    _customCurrencyController.dispose();
 
     super.dispose();
   }
@@ -120,8 +131,9 @@ class _AccountFormScreenState
       final name = _nameController.text.trim();
       final description =
           _descriptionController.text.trim();
-      final currency =
-          _currencyController.text.trim().toUpperCase();
+      final currency = _currency == _customCurrency
+          ? _customCurrencyController.text.trim().toUpperCase()
+          : _currency;
 
       if (widget.isEditing) {
         final id = widget.account?.id ??
@@ -336,14 +348,11 @@ class _AccountFormScreenState
 
             const SizedBox(height: 16),
 
-            TextFormField(
-              controller: _currencyController,
-              textCapitalization:
-                  TextCapitalization.characters,
-              maxLength: 5,
+            DropdownButtonFormField<String>(
+              initialValue: _currency,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'Devise',
-                hintText: 'CAD',
                 prefixIcon: const Icon(
                   Icons.currency_exchange_rounded,
                 ),
@@ -351,19 +360,39 @@ class _AccountFormScreenState
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              validator: (value) {
-                if (value == null ||
-                    value.trim().isEmpty) {
-                  return 'La devise est obligatoire.';
-                }
-
-                if (value.trim().length != 5) {
-                  return 'Utilisez un code de devise à 5 lettres.';
-                }
-
-                return null;
+              items: [
+                for (final option in _currencies.entries)
+                  DropdownMenuItem(
+                    value: option.key,
+                    child: Text(option.value, overflow: TextOverflow.ellipsis),
+                  ),
+                const DropdownMenuItem(
+                  value: _customCurrency,
+                  child: Text('Autre devise'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _currency = value);
               },
             ),
+            if (_currency == _customCurrency) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _customCurrencyController,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Code de la devise',
+                  hintText: 'Ex. GBP',
+                ),
+                validator: (value) {
+                  final code = value?.trim().toUpperCase() ?? '';
+                  if (!RegExp(r'^[A-Z]{3}$').hasMatch(code)) {
+                    return 'Saisissez un code de devise à trois lettres.';
+                  }
+                  return null;
+                },
+              ),
+            ],
 
             const SizedBox(height: 8),
 

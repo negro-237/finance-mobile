@@ -9,9 +9,10 @@ class DashboardRepository {
     required this.apiClient,
   });
 
-  Future<Dashboard> getDashboard() async {
+  Future<Dashboard> getDashboard(String currency) async {
     final response = await apiClient.dio.get(
       ApiConfig.dashboard,
+      queryParameters: {'currency': currency},
     );
 
     return Dashboard.fromJson(

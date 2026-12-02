@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
 import '../models/transaction.dart';
 import '../providers/transaction_provider.dart';
 
@@ -418,65 +419,41 @@ class _TransactionsScreenState
     BuildContext context,
     TransactionState state,
   ) {
-    final transactions =
-        state.filteredTransactions;
+    final totals = <String, ({double income, double expense})>{};
+    for (final transaction in state.filteredTransactions) {
+      final currency = transaction.currency;
+      if (currency == null || currency.isEmpty) continue;
+      final previous = totals[currency] ?? (income: 0.0, expense: 0.0);
+      totals[currency] = (
+        income: previous.income + (transaction.isIncome ? transaction.amount : 0),
+        expense: previous.expense + (transaction.isExpense ? transaction.amount : 0),
+      );
+    }
 
-    final income =
-        transactions
-            .where(
-              (transaction) =>
-                  transaction.isIncome,
-            )
-            .fold<double>(
-              0,
-              (
-                sum,
-                transaction,
-              ) =>
-                  sum +
-                  transaction.amount,
-            );
-
-    final expense =
-        transactions
-            .where(
-              (transaction) =>
-                  transaction.isExpense,
-            )
-            .fold<double>(
-              0,
-              (
-                sum,
-                transaction,
-              ) =>
-                  sum +
-                  transaction.amount,
-            );
-
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _SummaryItem(
-            title: 'Revenus',
-            value: income,
-            icon:
-                Icons.trending_up_rounded,
-            iconColor: Colors.green,
+        for (final entry in totals.entries)
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryItem(
+                  title: 'Revenus',
+                  value: formatMoney(entry.value.income, entry.key),
+                  icon: Icons.trending_up_rounded,
+                  iconColor: Colors.green,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SummaryItem(
+                  title: 'Dépenses',
+                  value: formatMoney(entry.value.expense, entry.key),
+                  icon: Icons.trending_down_rounded,
+                  iconColor: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _SummaryItem(
-            title: 'Dépenses',
-            value: expense,
-            icon:
-                Icons.trending_down_rounded,
-            iconColor:
-                Theme.of(context)
-                    .colorScheme
-                    .error,
-          ),
-        ),
       ],
     );
   }
@@ -595,7 +572,7 @@ class _TransactionsScreenState
           ),
 
           trailing: Text(
-            '${isIncome ? '+' : '-'}${_formatMoney(transaction.amount)}',
+            '${isIncome ? '+' : '-'}${formatMoney(transaction.amount, transaction.currency)}',
             style: TextStyle(
               color: color,
               fontWeight: FontWeight.bold,
@@ -800,12 +777,6 @@ class _TransactionsScreenState
   // HELPERS
   // ============================================================
 
-  String _formatMoney(
-    double amount,
-  ) {
-    return '${amount.toStringAsFixed(2)} \$';
-  }
-
   String _formatDate(
     DateTime date,
   ) {
@@ -832,7 +803,7 @@ class _TransactionsScreenState
 class _SummaryItem
     extends StatelessWidget {
   final String title;
-  final double value;
+  final String value;
   final IconData icon;
   final Color iconColor;
 
@@ -889,7 +860,7 @@ class _SummaryItem
                     alignment:
                         Alignment.centerLeft,
                     child: Text(
-                      '${value.toStringAsFixed(2)} \$',
+                      value,
                       style:
                           const TextStyle(
                         fontWeight:

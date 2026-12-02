@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
 import '../../accounts/data/account_repository.dart';
 import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -102,15 +103,12 @@ class _AddTransferScreenState
       setState(() {
         _accounts = activeAccounts;
 
-        if (activeAccounts.isNotEmpty) {
-          _sourceAccount =
-              activeAccounts.first;
-        }
-
-        if (activeAccounts.length > 1) {
-          _destinationAccount =
-              activeAccounts[1];
-        }
+        final source = activeAccounts.firstOrNull;
+        _sourceAccount = source;
+        _destinationAccount = activeAccounts
+            .where((account) =>
+                account.id != source?.id && account.currency == source?.currency)
+            .firstOrNull;
 
         _isLoading = false;
       });
@@ -463,6 +461,7 @@ class _AddTransferScreenState
   Widget _buildForm(
     ThemeData theme,
   ) {
+    final currency = _sourceAccount?.currency;
     return Form(
       key: _formKey,
       child: ListView(
@@ -502,16 +501,14 @@ class _AddTransferScreenState
             ),
             decoration:
                 InputDecoration(
-              labelText: 'Montant',
+              labelText: currency == null
+                  ? 'Montant'
+                  : 'Montant (${currencyLabel(currency)})',
               hintText: '0,00',
               prefixIcon:
                   const Icon(
                 Icons.swap_horiz_rounded,
               ),
-              suffixText:
-                  _sourceAccount
-                          ?.currency ??
-                      'CAD',
               border:
                   OutlineInputBorder(
                 borderRadius:
@@ -763,9 +760,8 @@ class _AddTransferScreenState
           _sourceAccount =
               account;
 
-          if (_destinationAccount
-                  ?.id ==
-              account?.id) {
+          if (_destinationAccount?.id == account?.id ||
+              _destinationAccount?.currency != account?.currency) {
             _destinationAccount =
                 null;
           }
@@ -785,8 +781,8 @@ class _AddTransferScreenState
     final destinations =
         _accounts.where(
       (account) =>
-          account.id !=
-          _sourceAccount?.id,
+          account.id != _sourceAccount?.id &&
+          account.currency == _sourceAccount?.currency,
     ).toList();
 
     return DropdownButtonFormField<
@@ -875,7 +871,9 @@ class _AddTransferScreenState
       },
       validator: (value) {
         if (value == null) {
-          return 'Sélectionnez un compte destination.';
+          return destinations.isEmpty
+              ? 'Aucun autre compte dans cette devise.'
+              : 'Sélectionnez un compte destination.';
         }
 
         return null;
@@ -976,7 +974,7 @@ class _AddTransferScreenState
                 ),
               ),
               Text(
-                '${amount.toStringAsFixed(2)} ${_sourceAccount?.currency ?? 'CAD'}',
+                formatMoney(amount, _sourceAccount?.currency),
                 style: theme
                     .textTheme
                     .titleMedium

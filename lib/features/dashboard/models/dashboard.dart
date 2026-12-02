@@ -1,6 +1,9 @@
 import '../../transfers/models/transfer.dart';
+import '../../accounts/models/account.dart';
 
 class Dashboard {
+  final String? currency;
+  final List<String> currencies;
   final DashboardSummary summary;
   final List<DashboardAccount> accounts;
   final List<ExpenseByCategory> expensesByCategory;
@@ -10,6 +13,8 @@ class Dashboard {
   final List<TransferModel> recentTransfers;
 
   const Dashboard({
+    this.currency,
+    this.currencies = const [],
     required this.summary,
     required this.accounts,
     required this.expensesByCategory,
@@ -23,6 +28,10 @@ class Dashboard {
     Map<String, dynamic> json,
   ) {
     return Dashboard(
+      currency: json['currency'] as String?,
+      currencies: (json['currencies'] as List<dynamic>? ?? [])
+          .cast<String>()
+          .toList(),
       summary: DashboardSummary.fromJson(
         json['summary'] as Map<String, dynamic>? ??
             {},
@@ -210,7 +219,7 @@ class DashboardAccount {
 
       currency:
           json['currency']?.toString() ??
-              'CAD',
+              AccountModel.defaultCurrency,
 
       description:
           json['description']?.toString(),
@@ -219,10 +228,6 @@ class DashboardAccount {
           json['isActive'] as bool? ??
               true,
     );
-  }
-
-  String get formattedBalance {
-    return '${balance.toStringAsFixed(2)} $currency';
   }
 }
 
@@ -428,6 +433,7 @@ class RecentTransaction {
   final DateTime date;
   final String accountName;
   final String? categoryName;
+  final String? currency;
 
   const RecentTransaction({
     required this.id,
@@ -437,6 +443,7 @@ class RecentTransaction {
     required this.date,
     required this.accountName,
     this.categoryName,
+    this.currency,
   });
 
   factory RecentTransaction.fromJson(
@@ -480,6 +487,7 @@ class RecentTransaction {
 
       categoryName:
           category?['name']?.toString(),
+      currency: account?['currency'] as String?,
     );
   }
 }

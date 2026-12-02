@@ -3,14 +3,24 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter_application_1/core/network/api_client.dart';
+import 'package:flutter_application_1/core/formatting/money_format.dart';
 import 'package:flutter_application_1/core/storage/token_storage.dart';
+import 'package:flutter_application_1/features/accounts/presentation/account_form_screen.dart';
 import 'package:flutter_application_1/features/auth/providers/auth_provider.dart';
+import 'package:flutter_application_1/features/budgets/presentation/budgets_screen.dart';
+import 'package:flutter_application_1/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:flutter_application_1/features/transactions/presentation/add_transaction_screen.dart';
+import 'package:flutter_application_1/features/transactions/presentation/transactions_screen.dart';
+import 'package:flutter_application_1/features/transfers/presentation/add_transfer_screen.dart';
+import 'package:flutter_application_1/features/transfers/presentation/transfers_screen.dart';
 import 'package:flutter_application_1/main.dart';
 
 const testEmail = 'finance+test@example.com';
@@ -194,6 +204,388 @@ void main() {
     expect(calls, ['/api/v1/auth/login', '/api/v1/auth/resend-verification']);
   });
 
+  for (final expectedCurrency in ['XAF', 'EUR', 'GBP', 'CHF']) {
+    testWidgets('Account form sends $expectedCurrency', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final editing = expectedCurrency == 'CHF';
+      final storage = TokenStorage();
+      final client = ApiClient(tokenStorage: storage);
+      final account = {
+        'id': 7,
+        'name': 'Compte test',
+        'type': 'BANK',
+        'currency': expectedCurrency,
+      };
+      final submitted = <String>[];
+      client.dio.httpClientAdapter = _MockAdapter((request) {
+        final path = request.uri.path;
+        if (request.method == 'GET' && path == '/api/v1/accounts/7') {
+          return _json(200, account);
+        }
+        expect(request.method, editing ? 'PATCH' : 'POST');
+        expect(path, editing ? '/api/v1/accounts/7' : '/api/v1/accounts');
+        submitted.add(request.data['currency'] as String);
+        return _json(editing ? 200 : 201, account);
+      });
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const Scaffold(body: Text('Comptes')),
+          ),
+          GoRoute(
+            path: '/account',
+            builder: (context, state) =>
+                AccountFormScreen(accountId: editing ? 7 : null),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(client)],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      router.push('/account');
+      await tester.pumpAndSettle();
+
+      final name = find.widgetWithText(TextFormField, 'Nom du compte');
+      if (!editing) {
+        expect(find.text('XAF — Franc CFA (BEAC)'), findsOneWidget);
+        await tester.enterText(name, 'Compte test');
+      }
+      if (expectedCurrency == 'EUR' || expectedCurrency == 'GBP') {
+        await tester.tap(find.text('XAF — Franc CFA (BEAC)'));
+        await tester.pumpAndSettle();
+        for (final label in [
+          'XOF — Franc CFA (BCEAO)',
+          'EUR — Euro',
+          'CAD — Dollar canadien',
+          'USD — Dollar américain',
+        ]) {
+          expect(find.text(label), findsOneWidget);
+        }
+        await tester.tap(
+          find.text(expectedCurrency == 'EUR' ? 'EUR — Euro' : 'Autre devise'),
+        );
+        await tester.pumpAndSettle();
+      }
+      if (expectedCurrency == 'GBP') {
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Code de la devise'),
+          'gbp',
+        );
+      } else if (editing) {
+        expect(find.text('CHF'), findsOneWidget);
+      }
+      await tester.tap(
+        find.text(
+          editing ? 'Enregistrer les modifications' : 'Créer le compte',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(submitted, [expectedCurrency]);
+      expect(find.byType(AccountFormScreen), findsNothing);
+    });
+  }
+
+  for (final supportsCurrencyFilter in [false, true]) {
+    testWidgets(
+      'Dashboard keeps currencies separate, filter = $supportsCurrencyFilter',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 840));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final client = ApiClient(tokenStorage: TokenStorage());
+        final requests = <String>[];
+        const accounts = [
+          {'id': 1, 'name': 'Compte CFA', 'currency': 'XAF', 'balance': 45000},
+          {'id': 2, 'name': 'Compte euro', 'currency': 'EUR', 'balance': 120.5},
+        ];
+        client.dio.httpClientAdapter = _MockAdapter((request) {
+          expect(request.uri.path, '/api/v1/dashboard');
+          final currency = request.queryParameters['currency'] as String;
+          requests.add(currency);
+          return _json(200, {
+            if (supportsCurrencyFilter) 'currency': currency,
+            if (supportsCurrencyFilter) 'currencies': ['EUR', 'XAF'],
+            'summary': {
+              'totalBalance': supportsCurrencyFilter
+                  ? (currency == 'XAF' ? 45000 : 120.5)
+                  : 45120.5,
+              'monthlyIncome': supportsCurrencyFilter && currency == 'EUR'
+                  ? 25
+                  : 50000,
+            },
+            'accounts': accounts,
+            'recentTransactions': [
+              {
+                'id': 3,
+                'amount': 74.3,
+                'type': 'INCOME',
+                'date': '2026-12-02T10:00:00Z',
+                'account': accounts[1],
+              },
+            ],
+            'recentTransfers': [
+              {
+                'id': 4,
+                'amount': 1150,
+                'date': '2026-12-02T10:00:00Z',
+                'sourceAccountId': 1,
+                'destinationAccountId': 5,
+                'sourceAccount': accounts[0],
+                'destinationAccount': {'name': 'Autre compte CFA'},
+              },
+            ],
+          });
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [apiClientProvider.overrideWithValue(client)],
+            child: const MaterialApp(home: DashboardScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(requests, ['XAF']);
+        expect(formatMoney(45000, 'XAF'), endsWith('FCFA'));
+        expect(formatMoney(120.5, 'EUR'), endsWith('EUR'));
+        expect(formatMoney(75, 'CAD'), endsWith('CAD'));
+        expect(formatMoney(75, 'USD'), endsWith('USD'));
+        expect(formatMoney(75, 'XOF'), endsWith('XOF'));
+        expect(find.text(formatMoney(45000, 'XAF')), findsWidgets);
+        expect(find.text(formatMoney(120.5, 'EUR')), findsWidgets);
+        expect(find.text(formatMoney(45120.5, 'XAF')), findsNothing);
+        expect(find.text('+${formatMoney(74.3, 'EUR')}'), findsOneWidget);
+        expect(find.text(formatMoney(1150, 'XAF')), findsOneWidget);
+
+        if (supportsCurrencyFilter) {
+          expect(find.text(formatMoney(50000, 'XAF')), findsOneWidget);
+          await tester.tap(find.text('XAF — FCFA'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('EUR').last);
+          await tester.pumpAndSettle();
+          expect(requests, ['XAF', 'EUR']);
+          expect(find.text(formatMoney(25, 'EUR')), findsOneWidget);
+          expect(find.text(formatMoney(50000, 'XAF')), findsNothing);
+        } else {
+          expect(find.text('Revenus'), findsNothing);
+        }
+      },
+    );
+  }
+
+  testWidgets('Transaction uses the selected account currency', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = ApiClient(tokenStorage: TokenStorage());
+    Map<String, dynamic>? submitted;
+    client.dio.httpClientAdapter = _MockAdapter((options) {
+      switch (options.uri.path) {
+        case '/api/v1/accounts':
+          return _json(200, [
+            {
+              'id': 1,
+              'name': 'Compte CFA',
+              'currency': 'XAF',
+              'balance': 45000,
+            },
+            {'id': 2, 'name': 'Compte euro', 'currency': 'EUR', 'balance': 120},
+          ]);
+        case '/api/v1/categories':
+          return _json(200, [
+            {'id': 3, 'name': 'Courses', 'type': 'EXPENSE'},
+          ]);
+        case '/api/v1/transactions' when options.method == 'POST':
+          submitted = Map<String, dynamic>.from(options.data as Map);
+          return _json(201, {'id': 9, ...submitted!});
+        default:
+          throw StateError('Unexpected route: ${options.uri.path}');
+      }
+    });
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const Scaffold()),
+        GoRoute(
+          path: '/transaction',
+          builder: (_, _) => const AddTransactionScreen(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(client)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    router.push('/transaction');
+    await tester.pumpAndSettle();
+
+    final amount = find.widgetWithText(TextFormField, 'Montant (FCFA)');
+    await tester.enterText(amount, '1200,50');
+    await tester.pumpAndSettle();
+    final cfaAmount = formatMoney(1200.50, 'XAF');
+    expect(find.text(cfaAmount), findsOneWidget);
+
+    await tester.tap(find.text('Compte CFA'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compte euro').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'Montant (EUR)'), findsOneWidget);
+    expect(find.text(formatMoney(1200.50, 'EUR')), findsOneWidget);
+    expect(find.text(cfaAmount), findsNothing);
+
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(submitted, containsPair('accountId', 2));
+    expect(submitted, containsPair('amount', 1200.50));
+    expect(submitted, isNot(contains('currency')));
+  });
+
+  testWidgets('Transaction history totals each currency separately', (
+    tester,
+  ) async {
+    await _pumpMoneyScreen(tester, const TransactionsScreen(), (request) {
+      expect(request.uri.path, '/api/v1/transactions');
+      return _json(200, [
+        for (final (id, amount, currency) in [
+          (1, 100, 'XAF'),
+          (2, 40, 'XAF'),
+          (3, 12, 'EUR'),
+        ])
+          {
+            'id': id,
+            'accountId': id,
+            'categoryId': 1,
+            'account': {'name': 'Compte $id', 'currency': currency},
+            'amount': amount,
+            'type': 'EXPENSE',
+            'date': '2026-11-25T12:00:00Z',
+          },
+      ]);
+    });
+
+    expect(find.text(formatMoney(140, 'XAF')), findsOneWidget);
+    expect(find.text(formatMoney(12, 'EUR')), findsOneWidget);
+    expect(find.text('-${formatMoney(100, 'XAF')}'), findsOneWidget);
+    expect(find.text('-${formatMoney(12, 'EUR')}'), findsOneWidget);
+  });
+
+  testWidgets('Transfer history excludes mixed legacy transfers from totals', (
+    tester,
+  ) async {
+    await _pumpMoneyScreen(tester, const TransfersScreen(), (request) {
+      expect(request.uri.path, '/api/v1/transfers');
+      return _json(200, [
+        for (final (id, amount, source, destination) in [
+          (1, 120, 'XAF', 'XAF'),
+          (2, 20, 'EUR', 'EUR'),
+          (3, 7, 'XAF', 'EUR'),
+        ])
+          {
+            'id': id,
+            'sourceAccountId': 1,
+            'destinationAccountId': 2,
+            'sourceAccount': {'name': 'Courant', 'currency': source},
+            'destinationAccount': {'name': 'Épargne', 'currency': destination},
+            'amount': amount,
+            'date': '2026-11-25T12:00:00Z',
+          },
+      ]);
+    });
+
+    expect(
+      find.text('${formatMoney(120, 'XAF')}\n${formatMoney(20, 'EUR')}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('${formatMoney(7, 'XAF')} → ${formatMoney(7, 'EUR')}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Transfer form offers destinations in the source currency', (
+    tester,
+  ) async {
+    await _pumpMoneyScreen(tester, const AddTransferScreen(), (request) {
+      expect(request.uri.path, '/api/v1/accounts');
+      return _json(200, [
+        {'id': 1, 'name': 'Compte CFA', 'currency': 'XAF', 'balance': 1000},
+        {'id': 2, 'name': 'Compte euro', 'currency': 'EUR', 'balance': 100},
+        {'id': 3, 'name': 'Épargne CFA', 'currency': 'XAF', 'balance': 50},
+      ]);
+    });
+
+    final amountField = find.widgetWithText(TextFormField, 'Montant (FCFA)');
+    await tester.enterText(amountField, '25');
+    await tester.pumpAndSettle();
+    expect(find.text(formatMoney(25, 'XAF')), findsOneWidget);
+
+    await tester.tap(find.text('Épargne CFA').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Compte euro'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Compte CFA').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compte euro').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'Montant (EUR)'), findsOneWidget);
+    expect(find.text(formatMoney(25, 'EUR')), findsOneWidget);
+  });
+
+  for (final multipleCurrencies in [false, true]) {
+    testWidgets(
+      'Budget figures with multiple currencies = $multipleCurrencies',
+      (tester) async {
+        await _pumpMoneyScreen(tester, const BudgetsScreen(), (request) {
+          switch (request.uri.path) {
+            case '/api/v1/accounts':
+              return _json(200, [
+                {'id': 1, 'name': 'Courant', 'currency': 'XAF'},
+                if (multipleCurrencies)
+                  {
+                    'id': 2,
+                    'name': 'Épargne',
+                    'currency': 'EUR',
+                    'isActive': false,
+                  },
+              ]);
+            case '/api/v1/budgets/summary':
+              return _json(200, [
+                {
+                  'id': 1,
+                  'categoryName': 'Courses',
+                  'budget': 2000,
+                  'spent': 1200,
+                  'remaining': 800,
+                  'percentage': 60,
+                },
+              ]);
+            default:
+              throw StateError('Unexpected route: ${request.uri.path}');
+          }
+        });
+
+        expect(find.text('Courses'), findsOneWidget);
+        expect(
+          find.text('${formatMoney(1200, 'XAF')} dépensé'),
+          multipleCurrencies ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.byType(LinearProgressIndicator),
+          multipleCurrencies ? findsNothing : findsWidgets,
+        );
+      },
+    );
+  }
+
   test('An unsuccessful retry completes after token refresh', () async {
     final storage = TokenStorage();
     await storage.saveTokens(accessToken: 'expired', refreshToken: 'refresh');
@@ -234,6 +626,24 @@ void main() {
     expect(await storage.getRefreshToken(), 'rotated');
     expect((await client.dio.get('/accounts')).statusCode, 200);
   });
+}
+
+Future<void> _pumpMoneyScreen(
+  WidgetTester tester,
+  Widget screen,
+  ResponseBody Function(RequestOptions) respond,
+) async {
+  await tester.binding.setSurfaceSize(const Size(360, 1100));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final client = ApiClient(tokenStorage: TokenStorage());
+  client.dio.httpClientAdapter = _MockAdapter(respond);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [apiClientProvider.overrideWithValue(client)],
+      child: MaterialApp(home: screen),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 ResponseBody _json(int status, [Object body = const <String, Object>{}]) =>

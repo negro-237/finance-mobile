@@ -14,22 +14,37 @@ final accountRepositoryProvider =
 
 class AccountState {
   final bool isLoading;
+  final bool hasLoaded;
   final List<AccountModel> accounts;
   final String? error;
 
   const AccountState({
     this.isLoading = false,
+    this.hasLoaded = false,
     this.accounts = const [],
     this.error,
   });
 
-  double get totalBalance {
-    return accounts
-        .where((account) => account.isActive)
-        .fold(
-          0,
-          (total, account) => total + account.balance,
-        );
+  Map<String, double> get balancesByCurrency {
+    final balances = <String, double>{};
+    for (final account in accounts.where((account) => account.isActive)) {
+      balances.update(
+        account.currency,
+        (total) => total + account.balance,
+        ifAbsent: () => account.balance,
+      );
+    }
+    return balances;
+  }
+
+  String? get budgetCurrency {
+    if (!hasLoaded || isLoading || error != null) return null;
+    final currencies = accounts.map((account) => account.currency).toSet();
+    return switch (currencies.length) {
+      0 => AccountModel.defaultCurrency,
+      1 => currencies.single,
+      _ => null,
+    };
   }
 
   int get activeAccountsCount {
@@ -40,11 +55,13 @@ class AccountState {
 
   AccountState copyWith({
     bool? isLoading,
+    bool? hasLoaded,
     List<AccountModel>? accounts,
     String? error,
   }) {
     return AccountState(
       isLoading: isLoading ?? this.isLoading,
+      hasLoaded: hasLoaded ?? this.hasLoaded,
       accounts: accounts ?? this.accounts,
       error: error,
     );
@@ -73,6 +90,7 @@ class AccountNotifier extends Notifier<AccountState> {
       state = state.copyWith(
         isLoading: false,
         accounts: accounts,
+        hasLoaded: true,
         error: null,
       );
     } catch (e) {

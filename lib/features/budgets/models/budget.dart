@@ -125,15 +125,4 @@ class BudgetModel {
     }
   }
 
-  String get formattedBudget {
-    return '${budget.toStringAsFixed(2)} \$';
-  }
-
-  String get formattedSpent {
-    return '${spent.toStringAsFixed(2)} \$';
-  }
-
-  String get formattedRemaining {
-    return '${remaining.toStringAsFixed(2)} \$';
-  }
 }

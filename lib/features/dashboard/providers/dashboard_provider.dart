@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
+import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../data/dashboard_repository.dart';
 import '../models/dashboard.dart';
@@ -48,7 +49,10 @@ class DashboardNotifier
     return const DashboardState();
   }
 
-  Future<void> loadDashboard() async {
+  Future<void> loadDashboard({String? currency}) async {
+    if (state.isLoading) return;
+    final requestedCurrency =
+        currency ?? state.dashboard?.currency ?? AccountModel.defaultCurrency;
     state = state.copyWith(
       isLoading: true,
       error: null,
@@ -56,7 +60,7 @@ class DashboardNotifier
 
     try {
       final dashboard =
-          await _repository.getDashboard();
+          await _repository.getDashboard(requestedCurrency);
 
       state = state.copyWith(
         isLoading: false,

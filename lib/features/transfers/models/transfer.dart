@@ -1,8 +1,12 @@
+import '../../../core/formatting/money_format.dart';
+
 class TransferModel {
   final int id;
   final double amount;
   final String? description;
   final DateTime date;
+  final String? currency;
+  final String? destinationCurrency;
 
   final int sourceAccountId;
   final String sourceAccountName;
@@ -15,6 +19,8 @@ class TransferModel {
     required this.amount,
     this.description,
     required this.date,
+    this.currency,
+    this.destinationCurrency,
     required this.sourceAccountId,
     required this.sourceAccountName,
     required this.destinationAccountId,
@@ -45,6 +51,8 @@ class TransferModel {
       date: DateTime.parse(
         json['date'].toString(),
       ),
+      currency: sourceAccount?['currency'] as String?,
+      destinationCurrency: destinationAccount?['currency'] as String?,
 
       sourceAccountId:
           (json['sourceAccountId'] as num).toInt(),
@@ -62,7 +70,17 @@ class TransferModel {
     );
   }
 
-    /// Date formatée pour l'affichage
+  bool get hasMixedCurrencies =>
+      currency != null && destinationCurrency != null && currency != destinationCurrency;
+
+  String get formattedAmount {
+    final sourceAmount = formatMoney(amount, currency);
+    return hasMixedCurrencies
+        ? '$sourceAmount → ${formatMoney(amount, destinationCurrency)}'
+        : sourceAmount;
+  }
+
+  /// Date formatée pour l'affichage
   String get formattedDate {
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');

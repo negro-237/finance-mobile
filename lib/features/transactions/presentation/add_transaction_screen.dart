@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/formatting/money_format.dart';
 import '../../accounts/data/account_repository.dart';
 import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -116,10 +117,7 @@ class _AddTransactionScreenState
         _accounts = activeAccounts;
         _categories = activeCategories;
 
-        if (activeAccounts.isNotEmpty) {
-          _selectedAccount =
-              activeAccounts.first;
-        }
+        _selectedAccount = activeAccounts.firstOrNull;
 
         _updateCategorySelection(
           activeCategories,
@@ -255,8 +253,7 @@ class _AddTransactionScreenState
                     : _descriptionController.text
                         .trim(),
             date: _selectedDate,
-            accountId:
-                _selectedAccount!.id,
+            account: _selectedAccount!,
             categoryId:
                 _selectedCategory!.id,
           );
@@ -480,6 +477,10 @@ class _AddTransactionScreenState
   }
 
   Widget _buildForm(ThemeData theme) {
+    final currency = _selectedAccount?.currency;
+    final amountLabel = currency == null
+        ? 'Montant'
+        : 'Montant (${currencyLabel(currency)})';
     return Form(
       key: _formKey,
       child: ListView(
@@ -489,6 +490,10 @@ class _AddTransactionScreenState
 
           const SizedBox(height: 24),
 
+          _buildAccountDropdown(),
+
+          const SizedBox(height: 16),
+
           TextFormField(
             controller: _amountController,
             keyboardType:
@@ -496,12 +501,11 @@ class _AddTransactionScreenState
               decimal: true,
             ),
             decoration: InputDecoration(
-              labelText: 'Montant',
+              labelText: amountLabel,
               hintText: '0,00',
               prefixIcon: const Icon(
-                Icons.attach_money_rounded,
+                Icons.payments_outlined,
               ),
-              suffixText: 'CAD',
               border: OutlineInputBorder(
                 borderRadius:
                     BorderRadius.circular(14),
@@ -527,10 +531,6 @@ class _AddTransactionScreenState
               return null;
             },
           ),
-
-          const SizedBox(height: 16),
-
-          _buildAccountDropdown(),
 
           const SizedBox(height: 16),
 
@@ -654,7 +654,7 @@ class _AddTransactionScreenState
   Widget _buildAccountDropdown() {
     return DropdownButtonFormField<
         AccountModel>(
-      value: _selectedAccount,
+      initialValue: _selectedAccount,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: 'Compte',
@@ -831,7 +831,7 @@ class _AddTransactionScreenState
                 const SizedBox(height: 4),
 
                 Text(
-                  '${amount.toStringAsFixed(2)} CAD',
+                  formatMoney(amount, _selectedAccount?.currency),
                   style: theme
                       .textTheme
                       .titleLarge

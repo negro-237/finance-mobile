@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
 import '../../../core/theme/finance_theme.dart';
 import '../../../core/widgets/finance_mark.dart';
+import '../../accounts/models/account.dart';
 import '../../transfers/models/transfer.dart';
 import '../models/dashboard.dart';
 import '../providers/dashboard_provider.dart';
@@ -110,6 +112,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       return _buildEmptyState(context);
     }
 
+    final currency = dashboard.currency;
     return RefreshIndicator(
       onRefresh: () async {
         await ref
@@ -153,6 +156,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       _buildHeader(context),
 
                       const SizedBox(height: 24),
+                      if (currency != null && dashboard.currencies.length > 1) ...[
+                        _buildCurrencyPicker(dashboard, currency, state.isLoading),
+                        const SizedBox(height: 16),
+                      ],
+                      if (state.error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            state.error!,
+                            style: TextStyle(color: Theme.of(context).colorScheme.error),
+                          ),
+                        ),
 
                       // ------------------------------------------------
                       // SUMMARY
@@ -180,24 +195,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       // BUDGETS
                       // ------------------------------------------------
 
-                      _buildBudgetsSection(
-                        context,
-                        dashboard,
-                      ),
-
-                      const SizedBox(height: 28),
+                      if (currency != null) ...[
+                        _buildBudgetsSection(context, dashboard, currency),
+                        const SizedBox(height: 28),
+                      ],
 
                       // ------------------------------------------------
                       // CHARTS
                       // ------------------------------------------------
 
-                      _buildChartsSection(
-                        context,
-                        dashboard,
-                        isDesktop,
-                      ),
-
-                      const SizedBox(height: 28),
+                      if (currency != null) ...[
+                        _buildChartsSection(context, dashboard, isDesktop),
+                        const SizedBox(height: 28),
+                      ],
 
                       // ------------------------------------------------
                       // TRANSACTIONS
@@ -290,10 +300,53 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   // SUMMARY
   // ============================================================
 
+  Widget _buildCurrencyPicker(Dashboard dashboard, String currency, bool busy) {
+    return InputDecorator(
+      decoration: const InputDecoration(labelText: 'Devise du tableau de bord'),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          isDense: true,
+          value: currency,
+          items: [
+            for (final code in dashboard.currencies)
+              DropdownMenuItem(
+                value: code,
+                child: Text(code == 'XAF' ? 'XAF — FCFA' : code),
+              ),
+          ],
+          onChanged: busy ? null : (code) {
+            if (code != null && code != currency) {
+              ref.read(dashboardProvider.notifier).loadDashboard(currency: code);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildSummaryCards(
     BuildContext context,
     Dashboard dashboard,
   ) {
+    final currency = dashboard.currency;
+    if (currency == null) {
+      // Older API versions only supply unfiltered aggregates.
+      final balances = <String, double>{};
+      for (final account in dashboard.accounts) {
+        balances.update(account.currency, (total) => total + account.balance,
+            ifAbsent: () => account.balance);
+      }
+      if (balances.isEmpty) balances[AccountModel.defaultCurrency] = 0;
+      return Column(
+        spacing: 12,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final balance in balances.entries)
+            _buildBalanceCard(context, balance.value, balance.key),
+        ],
+      );
+    }
     final summary = dashboard.summary;
 
     final cards = [
@@ -323,14 +376,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildBalanceCard(context, summary.totalBalance),
+        _buildBalanceCard(context, summary.totalBalance, currency),
         IntrinsicHeight(
           child: Row(
             spacing: 10,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final card in cards)
-                Expanded(child: _buildSummaryCard(context, card)),
+                Expanded(child: _buildSummaryCard(context, card, currency)),
             ],
           ),
         ),
@@ -338,7 +391,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildBalanceCard(BuildContext context, double balance) {
+  Widget _buildBalanceCard(BuildContext context, double balance, String currency) {
     final textTheme = Theme.of(context).textTheme;
 
     return DecoratedBox(
@@ -385,7 +438,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               alignment: Alignment.centerLeft,
               fit: BoxFit.scaleDown,
               child: Text(
-                _formatMoney(balance),
+                formatMoney(balance, currency),
                 style: textTheme.displaySmall?.copyWith(
                   color: FinanceTheme.ivory,
                   fontSize: 42,
@@ -396,7 +449,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Tous vos comptes',
+              'Comptes actifs en $currency',
               style: textTheme.bodyMedium?.copyWith(
                 color: FinanceTheme.ivory.withValues(alpha: 0.82),
               ),
@@ -410,6 +463,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildSummaryCard(
     BuildContext context,
     _SummaryCardData data,
+    String currency,
   ) {
     final colorScheme =
         Theme.of(context).colorScheme;
@@ -468,7 +522,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   Alignment.centerLeft,
               fit: BoxFit.scaleDown,
               child: Text(
-                _formatMoney(data.value),
+                formatMoney(data.value, currency),
                 style: Theme.of(context)
                     .textTheme
                     .titleMedium
@@ -590,9 +644,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           Text(
-            _formatMoney(
-              account.balance,
-            ),
+            formatMoney(account.balance, account.currency),
             style:
                 const TextStyle(
               fontWeight:
@@ -612,11 +664,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildBudgetsSection(
     BuildContext context,
     Dashboard dashboard,
+    String currency,
   ) {
     return _SectionCard(
       title: 'Mes budgets',
       icon: Icons.track_changes_rounded,
-      child: dashboard.budgets.isEmpty
+      child: dashboard.currencies.length > 1
+          ? _buildSectionEmpty(
+              context,
+              'Les budgets ne sont pas associés à une devise.',
+            )
+          : dashboard.budgets.isEmpty
           ? _buildSectionEmpty(
               context,
               'Aucun budget configuré.',
@@ -628,6 +686,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         _buildBudgetItem(
                       context,
                       budget,
+                      currency,
                     ),
                   )
                   .toList(),
@@ -638,6 +697,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildBudgetItem(
     BuildContext context,
     DashboardBudget budget,
+    String currency,
   ) {
     final percentage =
         (budget.percentage / 100)
@@ -736,19 +796,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment:
-                MainAxisAlignment
-                    .spaceBetween,
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
             children: [
               Text(
-                '${_formatMoney(budget.spent)} dépensés',
+                '${formatMoney(budget.spent, currency)} dépensés',
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall,
               ),
               Text(
-                'Budget : ${_formatMoney(budget.budget)}',
+                'Budget : ${formatMoney(budget.budget, currency)}',
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall
@@ -830,6 +890,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       child: _ExpensePieChart(
                         expenses: dashboard
                             .expensesByCategory,
+                        currency: dashboard.currency,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -841,6 +902,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               _buildExpenseLegend(
                             context,
                             expense,
+                            dashboard.currency,
                           ),
                         ),
                   ],
@@ -851,6 +913,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildExpenseLegend(
     BuildContext context,
     ExpenseByCategory expense,
+    String? currency,
   ) {
     final color = _parseColor(
       expense.color,
@@ -882,9 +945,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           Text(
-            _formatMoney(
-              expense.amount,
-            ),
+            formatMoney(expense.amount, currency),
             style:
                 const TextStyle(
               fontWeight:
@@ -1035,7 +1096,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           const SizedBox(width: 10),
           Text(
-            '${isIncome ? '+' : '-'}${_formatMoney(transaction.amount)}',
+            '${isIncome ? '+' : '-'}${formatMoney(transaction.amount, transaction.currency)}',
             style: TextStyle(
               color: iconColor,
               fontWeight:
@@ -1261,7 +1322,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           // ------------------------------------------------------
 
           Text(
-            _formatMoney(transfer.amount),
+            transfer.formattedAmount,
             style: TextStyle(
               fontWeight:
                   FontWeight.bold,
@@ -1376,10 +1437,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   // ============================================================
   // HELPERS
   // ============================================================
-
-  String _formatMoney(double amount) {
-    return '${amount.toStringAsFixed(2)} \$';
-  }
 
   String _formatDate(DateTime date) {
     final day = date.day
@@ -1584,9 +1641,11 @@ class _SectionCard extends StatelessWidget {
 class _ExpensePieChart
     extends StatelessWidget {
   final List<ExpenseByCategory> expenses;
+  final String? currency;
 
   const _ExpensePieChart({
     required this.expenses,
+    this.currency,
   });
 
   @override
@@ -1621,15 +1680,14 @@ class _ExpensePieChart
           mainAxisSize:
               MainAxisSize.min,
           children: [
-            Text(
-              _formatStaticMoney(
-                total,
-              ),
-              style:
-                  const TextStyle(
-                fontSize: 20,
-                fontWeight:
-                    FontWeight.bold,
+            SizedBox(
+              width: 112,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  formatMoney(total, currency),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
             const SizedBox(height: 3),
@@ -1646,11 +1704,6 @@ class _ExpensePieChart
     );
   }
 
-  static String _formatStaticMoney(
-    double value,
-  ) {
-    return '${value.toStringAsFixed(2)} \$';
-  }
 }
 
 class _ExpensePieChartPainter

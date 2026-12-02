@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
 import '../models/account.dart';
 import '../providers/account_provider.dart';
 
@@ -123,13 +124,6 @@ class _AccountsScreenState
         ),
       );
     }
-  }
-
-  String _formatBalance(
-    double balance,
-    String currency,
-  ) {
-    return '${balance.toStringAsFixed(2)} $currency';
   }
 
   IconData _getAccountIcon(String type) {
@@ -341,16 +335,13 @@ class _AccountsScreenState
 
           const SizedBox(height: 18),
 
-          Text(
-            _formatBalance(
-              state.totalBalance,
-              'CAD',
+          for (final balance in state.balancesByCurrency.entries)
+            Text(
+              formatMoney(balance.value, balance.key),
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            style: theme.textTheme.headlineMedium
-                ?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
 
           const SizedBox(height: 6),
 
@@ -465,10 +456,7 @@ class _AccountsScreenState
                     CrossAxisAlignment.end,
                 children: [
                   Text(
-                    _formatBalance(
-                      account.balance,
-                      account.currency,
-                    ),
+                    account.formattedBalance,
                     style: theme
                         .textTheme
                         .titleMedium

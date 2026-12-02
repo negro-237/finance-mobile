@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
+import '../../accounts/providers/account_provider.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/budget.dart';
@@ -280,6 +282,7 @@ class _BudgetFormScreenState
   }
 
   Widget _buildBody(BuildContext context) {
+    final currency = ref.watch(accountProvider.select((state) => state.budgetCurrency));
     if (_isLoadingCategories) {
       return const Center(
         child: CircularProgressIndicator(),
@@ -378,13 +381,13 @@ class _BudgetFormScreenState
                   const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Montant du budget',
+              decoration: InputDecoration(
+                labelText: currency == null
+                    ? 'Montant du budget'
+                    : 'Montant du budget (${currencyLabel(currency)})',
                 hintText: 'Ex. 500.00',
-                prefixIcon: Icon(
-                  Icons.attach_money_rounded,
-                ),
-                border: OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.payments_outlined),
+                border: const OutlineInputBorder(),
               ),
               validator: (value) {
                 if (value == null ||

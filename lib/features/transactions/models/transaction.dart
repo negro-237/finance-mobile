@@ -1,3 +1,5 @@
+import '../../accounts/models/account.dart';
+
 class TransactionModel {
   final int id;
   final double amount;
@@ -7,6 +9,7 @@ class TransactionModel {
 
   final int accountId;
   final String accountName;
+  final String? currency;
 
   final int categoryId;
   final String categoryName;
@@ -21,6 +24,7 @@ class TransactionModel {
     required this.date,
     required this.accountId,
     required this.accountName,
+    this.currency,
     required this.categoryId,
     required this.categoryName,
     this.categoryIcon,
@@ -32,8 +36,9 @@ class TransactionModel {
   bool get isExpense => type == 'EXPENSE';
 
   factory TransactionModel.fromJson(
-    Map<String, dynamic> json,
-  ) {
+    Map<String, dynamic> json, {
+    AccountModel? selectedAccount,
+  }) {
     final account =
         json['account'] as Map<String, dynamic>?;
 
@@ -60,7 +65,8 @@ class TransactionModel {
       accountId: (json['accountId'] as num).toInt(),
 
       accountName:
-          account?['name']?.toString() ?? 'Compte',
+          account?['name']?.toString() ?? selectedAccount?.name ?? 'Compte',
+      currency: account?['currency'] as String? ?? selectedAccount?.currency,
 
       categoryId:
           (json['categoryId'] as num).toInt(),

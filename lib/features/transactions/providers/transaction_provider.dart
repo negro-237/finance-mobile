@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../data/transaction_repository.dart';
 import '../models/transaction.dart';
@@ -156,7 +157,7 @@ class TransactionNotifier
     required String type,
     String? description,
     DateTime? date,
-    required int accountId,
+    required AccountModel account,
     required int categoryId,
   }) async {
     try {
@@ -166,7 +167,7 @@ class TransactionNotifier
         type: type,
         description: description,
         date: date,
-        accountId: accountId,
+        account: account,
         categoryId: categoryId,
       );
 

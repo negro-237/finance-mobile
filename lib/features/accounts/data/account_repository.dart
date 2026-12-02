@@ -53,7 +53,7 @@ class AccountRepository {
         'name': name,
         'type': type,
         'description': description,
-        'currency': currency ?? 'CAD',
+        'currency': currency ?? AccountModel.defaultCurrency,
       },
     );
 

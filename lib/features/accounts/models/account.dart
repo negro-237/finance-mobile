@@ -1,4 +1,8 @@
+import '../../../core/formatting/money_format.dart';
+
 class AccountModel {
+  static const defaultCurrency = 'XAF';
+
   final int id;
   final String name;
   final String type;
@@ -33,7 +37,7 @@ class AccountModel {
           ) ??
           0,
 
-      currency: json['currency']?.toString() ?? 'CAD',
+      currency: json['currency']?.toString() ?? defaultCurrency,
 
       description: json['description']?.toString(),
 
@@ -42,7 +46,7 @@ class AccountModel {
   }
 
   String get formattedBalance {
-    return '${balance.toStringAsFixed(2)} $currency';
+    return formatMoney(balance, currency);
   }
 
   String get typeLabel {

@@ -1,5 +1,6 @@
 import '../../../core/config/api_config.dart';
 import '../../../core/network/api_client.dart';
+import '../../accounts/models/account.dart';
 import '../models/transaction.dart';
 
 class TransactionRepository {
@@ -52,7 +53,7 @@ class TransactionRepository {
     required String type,
     String? description,
     DateTime? date,
-    required int accountId,
+    required AccountModel account,
     required int categoryId,
   }) async {
     final response =
@@ -63,13 +64,14 @@ class TransactionRepository {
         'type': type,
         'description': description,
         'date': date?.toIso8601String(),
-        'accountId': accountId,
+        'accountId': account.id,
         'categoryId': categoryId,
       },
     );
 
     return TransactionModel.fromJson(
       response.data as Map<String, dynamic>,
+      selectedAccount: account,
     );
   }
 

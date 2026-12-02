@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/formatting/money_format.dart';
 import '../../accounts/providers/account_provider.dart';
 import '../models/transfer.dart';
 import '../providers/transfer_provider.dart';
@@ -69,7 +70,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
         return AlertDialog(
           title: const Text('Supprimer le virement ?'),
           content: Text(
-            'Le virement de ${transfer.amount.toStringAsFixed(2)} '
+            'Le virement de ${transfer.formattedAmount} '
             'sera supprimé.\n\n'
             'Les soldes des comptes seront restaurés.',
           ),
@@ -259,20 +260,11 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  double _totalAmount(List<TransferModel> transfers) {
-    return transfers.fold(
-      0,
-      (total, transfer) => total + transfer.amount,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(transferProvider);
 
     final transfers = _filteredTransfers(state.transfers);
-
-    final totalAmount = _totalAmount(transfers);
 
     return Scaffold(
       appBar: AppBar(
@@ -293,7 +285,6 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
       body: _buildBody(
         state,
         transfers,
-        totalAmount,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _createTransfer,
@@ -306,7 +297,6 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
   Widget _buildBody(
     TransferState state,
     List<TransferModel> transfers,
-    double totalAmount,
   ) {
     if (state.isLoading && state.transfers.isEmpty) {
       return const Center(
@@ -334,8 +324,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
         ),
         children: [
           _buildSummary(
-            totalTransfers: transfers.length,
-            totalAmount: totalAmount,
+            transfers,
           ),
 
           const SizedBox(height: 16),
@@ -382,11 +371,15 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     );
   }
 
-  Widget _buildSummary({
-    required int totalTransfers,
-    required double totalAmount,
-  }) {
+  Widget _buildSummary(List<TransferModel> transfers) {
     final theme = Theme.of(context);
+    final totals = <String, double>{};
+    for (final transfer in transfers) {
+      final currency = transfer.currency;
+      if (currency == null || currency.isEmpty || transfer.hasMixedCurrencies) continue;
+      totals.update(currency, (total) => total + transfer.amount,
+          ifAbsent: () => transfer.amount);
+    }
 
     return Card(
       elevation: 0,
@@ -402,7 +395,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               child: _SummaryItem(
                 icon: Icons.swap_horiz_rounded,
                 label: 'Virements',
-                value: totalTransfers.toString(),
+                value: transfers.length.toString(),
               ),
             ),
             Container(
@@ -415,7 +408,9 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
               child: _SummaryItem(
                 icon: Icons.payments_outlined,
                 label: 'Montant total',
-                value: totalAmount.toStringAsFixed(2),
+                value: totals.isEmpty
+                    ? '—'
+                    : totals.entries.map((total) => formatMoney(total.value, total.key)).join('\n'),
                 alignment: CrossAxisAlignment.end,
               ),
             ),
@@ -721,12 +716,17 @@ class _TransferCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  transfer.amount.toStringAsFixed(2),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: theme.colorScheme.primary,
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    transfer.formattedAmount,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                 ),
               ],
