@@ -154,6 +154,113 @@ void main() {
     });
   }
 
+  testWidgets('Password visibility can be toggled on login and registration', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+    await tester.pumpWidget(const ProviderScope(child: FinanceApp()));
+    await tester.pumpAndSettle();
+
+    for (final screen in ['login', 'register']) {
+      if (screen == 'register') {
+        await tester.tap(find.text('Créer un compte'));
+        await tester.pumpAndSettle();
+      }
+      final password = find.widgetWithText(TextFormField, 'Mot de passe');
+      final editable = find.descendant(
+        of: password,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(password, 'MonMotDePasse');
+      expect(tester.widget<EditableText>(editable).obscureText, isTrue);
+      await tester.tap(find.byTooltip('Afficher le mot de passe'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(editable).obscureText, isFalse);
+      await tester.tap(find.byTooltip('Masquer le mot de passe'));
+      await tester.pumpAndSettle();
+      final masked = tester.widget<EditableText>(editable);
+      expect(masked.obscureText, isTrue);
+      expect(masked.controller.text, 'MonMotDePasse');
+    }
+  });
+
+  testWidgets('Forgotten password requests a code and returns to login', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+    final storage = TokenStorage();
+    final client = ApiClient(tokenStorage: storage);
+    var resets = 0;
+    var requests = 0;
+    client.dio.httpClientAdapter = _MockAdapter((request) {
+      switch (request.uri.path) {
+        case '/api/v1/auth/forgot-password':
+          requests++;
+          expect(request.data, {'email': testEmail});
+          return _json(202);
+        case '/api/v1/auth/reset-password':
+          resets++;
+          expect(request.data, {
+            'email': testEmail,
+            'code': resets == 1 ? '111111' : '123456',
+            'password': 'Nouveau123!',
+          });
+          return _json(resets == 1 ? 401 : 204);
+        default:
+          throw StateError('Unexpected route: ${request.uri.path}');
+      }
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(client)],
+        child: const FinanceApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final email = find.widgetWithText(TextFormField, 'Adresse email');
+    await tester.enterText(email, testEmail);
+    await tester.tap(find.text('Mot de passe oublié ?'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(email).controller!.text, testEmail);
+    await tester.tap(find.text('Envoyer le code'));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+
+    final code = find.widgetWithText(TextFormField, 'Code de réinitialisation');
+    final password = find.widgetWithText(TextFormField, 'Nouveau mot de passe');
+    final confirmation = find.widgetWithText(
+      TextFormField,
+      'Confirmer le nouveau mot de passe',
+    );
+    final reset = find.text('Réinitialiser le mot de passe');
+    await tester.enterText(code, '111111');
+    await tester.enterText(password, 'Nouveau123!');
+    await tester.enterText(confirmation, 'Différent123!');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Les mots de passe ne correspondent pas.'),
+      findsOneWidget,
+    );
+    expect(resets, 0);
+    await tester.enterText(confirmation, 'Nouveau123!');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Code incorrect ou expiré'), findsOneWidget);
+    await tester.enterText(code, '123456');
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(resets, 2);
+    expect(find.text('Se connecter'), findsOneWidget);
+    expect(tester.widget<TextFormField>(email).controller!.text, testEmail);
+    expect(find.textContaining('Mot de passe modifié'), findsOneWidget);
+  });
+
   testWidgets('A pending account can request a new verification code', (
     tester,
   ) async {
@@ -445,6 +552,119 @@ void main() {
     expect(submitted, containsPair('accountId', 2));
     expect(submitted, containsPair('amount', 1200.50));
     expect(submitted, isNot(contains('currency')));
+  });
+
+  testWidgets('Transaction menu keeps the type and the French calendar date', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+    final storage = TokenStorage();
+    await storage.saveTokens(accessToken: 'access', refreshToken: 'refresh');
+    final client = ApiClient(tokenStorage: storage);
+    Map<String, dynamic>? submitted;
+    client.dio.httpClientAdapter = _MockAdapter((request) {
+      switch (request.uri.path) {
+        case '/api/v1/auth/me':
+          return _json(200, testUser);
+        case '/api/v1/dashboard':
+          return _json(200);
+        case '/api/v1/transactions' when request.method == 'POST':
+          submitted = Map<String, dynamic>.from(request.data as Map);
+          return _json(201, {'id': 9, ...submitted!});
+        case '/api/v1/transactions':
+          return _json(200, []);
+        case '/api/v1/accounts':
+          return _json(200, [
+            {'id': 1, 'name': 'Compte courant', 'currency': 'XAF'},
+          ]);
+        case '/api/v1/categories':
+          return _json(200, [
+            {'id': 2, 'name': 'Courses', 'type': 'EXPENSE'},
+            {'id': 3, 'name': 'Salaire', 'type': 'INCOME'},
+          ]);
+        default:
+          throw StateError('Unexpected route: ${request.uri.path}');
+      }
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          apiClientProvider.overrideWithValue(client),
+        ],
+        child: const FinanceApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Transactions'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final typeSelector = find.byType(SegmentedButton<String>);
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter une dépense'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SegmentedButton<String>>(typeSelector).selected, {
+      'EXPENSE',
+    });
+    expect(find.text('Courses'), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ajouter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter un revenu'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SegmentedButton<String>>(typeSelector).selected, {
+      'INCOME',
+    });
+    expect(find.text('Salaire'), findsOneWidget);
+
+    final dateField = find.widgetWithText(InputDecorator, 'Date');
+    await tester.ensureVisible(dateField);
+    await tester.tap(dateField);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(DatePickerDialog);
+    expect(dialog, findsOneWidget);
+    expect(find.text('Annuler'), findsOneWidget);
+    final picker = find.byType(CalendarDatePicker);
+    final initialDate = tester.widget<CalendarDatePicker>(picker).initialDate!;
+    final selectedDay = initialDate.day == 1 ? 2 : 1;
+    await tester.tap(
+      find.descendant(of: picker, matching: find.text('$selectedDay')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: dialog, matching: find.text('OK')));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    final expected = DateTime(initialDate.year, initialDate.month, selectedDay);
+    final formattedDate =
+        '${expected.day.toString().padLeft(2, '0')}/'
+        '${expected.month.toString().padLeft(2, '0')}/${expected.year}';
+    expect(
+      find.descendant(of: dateField, matching: find.text(formattedDate)),
+      findsOneWidget,
+    );
+
+    final amount = find.widgetWithText(TextFormField, 'Montant (FCFA)');
+    await tester.ensureVisible(amount);
+    await tester.enterText(amount, '500');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(submitted, containsPair('type', 'INCOME'));
+    expect(submitted, containsPair('categoryId', 3));
+    expect(
+      DateUtils.dateOnly(DateTime.parse(submitted!['date'] as String)),
+      expected,
+    );
   });
 
   testWidgets('Transaction history totals each currency separately', (

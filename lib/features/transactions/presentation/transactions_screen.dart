@@ -54,22 +54,15 @@ class _TransactionsScreenState
     super.dispose();
   }
 
-  void _showAddOptions(
-    BuildContext context,
-  ) {
-    showModalBottomSheet(
+  Future<void> _showAddOptions(BuildContext context) async {
+    final route = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (context) {
         return SafeArea(
-          child: Padding(
-            padding:
-                const EdgeInsets.fromLTRB(
-              16,
-              8,
-              16,
-              24,
-            ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             child: Column(
               mainAxisSize:
                   MainAxisSize.min,
@@ -86,25 +79,8 @@ class _TransactionsScreenState
                   subtitle: const Text(
                     'Enregistrer une sortie d’argent',
                   ),
-                  onTap: () async {
-                    Navigator.pop(context);
-
-                    final result =
-                        await context.push(
-                      '/transactions/add',
-                    );
-
-                    if (!mounted) return;
-
-                    if (result == true) {
-                      await ref
-                          .read(
-                            transactionProvider
-                                .notifier,
-                          )
-                          .refresh();
-                    }
-                  },
+                  onTap: () =>
+                      Navigator.pop(context, '/transactions/add?type=EXPENSE'),
                 ),
 
                 const SizedBox(
@@ -123,25 +99,8 @@ class _TransactionsScreenState
                   subtitle: const Text(
                     'Enregistrer une entrée d’argent',
                   ),
-                  onTap: () async {
-                    Navigator.pop(context);
-
-                    final result =
-                        await context.push(
-                      '/transactions/add',
-                    );
-
-                    if (!mounted) return;
-
-                    if (result == true) {
-                      await ref
-                          .read(
-                            transactionProvider
-                                .notifier,
-                          )
-                          .refresh();
-                    }
-                  },
+                  onTap: () =>
+                      Navigator.pop(context, '/transactions/add?type=INCOME'),
                 ),
 
                 const SizedBox(
@@ -160,25 +119,8 @@ class _TransactionsScreenState
                   subtitle: const Text(
                     'Déplacer de l’argent entre deux comptes',
                   ),
-                  onTap: () async {
-                    Navigator.pop(context);
-
-                    final result =
-                        await context.push(
-                      '/transactions/transfer',
-                    );
-
-                    if (!mounted) return;
-
-                    if (result == true) {
-                      await ref
-                          .read(
-                            transactionProvider
-                                .notifier,
-                          )
-                          .refresh();
-                    }
-                  },
+                  onTap: () =>
+                      Navigator.pop(context, '/transactions/transfer'),
                 ),
               ],
             ),
@@ -186,6 +128,12 @@ class _TransactionsScreenState
         );
       },
     );
+
+    if (route == null || !context.mounted) return;
+    final saved = await context.push<bool>(route);
+    if (saved == true && mounted) {
+      await ref.read(transactionProvider.notifier).refresh();
+    }
   }
 
   @override
@@ -216,9 +164,7 @@ class _TransactionsScreenState
 
       floatingActionButton:
           FloatingActionButton.extended(
-            onPressed: () async  {
-              _showAddOptions(context);
-            },
+            onPressed: () => _showAddOptions(context),
             icon: const Icon(
               Icons.add_rounded,
             ),

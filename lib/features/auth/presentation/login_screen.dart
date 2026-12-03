@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/widgets/finance_mark.dart';
 import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
+import 'password_field.dart';
 import 'verify_email_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -52,6 +53,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         SnackBar(content: Text(error ?? 'Connexion impossible.')),
       );
     }
+  }
+
+  Future<void> _recoverPassword() async {
+    final email = await context.push<String>(
+      '/forgot-password',
+      extra: _emailController.text.trim(),
+    );
+    if (!mounted || email == null) return;
+    _emailController.text = email;
+    _passwordController.clear();
   }
 
   @override
@@ -105,13 +116,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                   const SizedBox(height: 16),
 
-                  TextFormField(
+                  PasswordField(
                     controller: _passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Mot de passe',
-                      border: OutlineInputBorder(),
-                    ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'Mot de passe requis';
@@ -121,7 +127,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     },
                   ),
 
-                  const SizedBox(height: 24),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: isLoading ? null : _recoverPassword,
+                      child: const Text('Mot de passe oublié ?'),
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
 
                   FilledButton(
                     onPressed: isLoading ? null : _login,

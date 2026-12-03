@@ -130,13 +130,9 @@ class _AddTransferScreenState
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      locale: const Locale(
-        'fr',
-        'CA',
-      ),
     );
 
-    if (date == null) return;
+    if (date == null || !mounted) return;
 
     setState(() {
       _selectedDate =

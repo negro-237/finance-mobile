@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/accounts/presentation/accounts_screen.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
@@ -41,6 +42,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isAuthPage =
           location == '/login' ||
           location == '/register' ||
+          location == '/forgot-password' ||
           location == '/verify-email';
 
       // ------------------------------------------------------------
@@ -163,6 +165,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => ForgotPasswordScreen(
+          initialEmail: state.extra is String ? state.extra as String : '',
+        ),
+      ),
+
+      GoRoute(
         path: '/verify-email',
         builder: (
           context,
@@ -236,7 +245,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'add',
                     builder: (context, state) {
-                      return const AddTransactionScreen();
+                      final type = state.uri.queryParameters['type'];
+                      return AddTransactionScreen(
+                        initialType: type == 'INCOME' ? 'INCOME' : 'EXPENSE',
+                      );
                     },
                   ),
                   GoRoute(

@@ -98,4 +98,24 @@ class AuthRepository {
   Future<void> logout() async {
     await tokenStorage.clearTokens();
   }
+
+  Future<void> requestPasswordReset(String email) async {
+    await apiClient.dio.post(
+      ApiConfig.forgotPassword,
+      data: {'email': email},
+      options: Options(extra: {ApiClient.skipAuthRefresh: true}),
+    );
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String password,
+  }) async {
+    await apiClient.dio.post(
+      ApiConfig.resetPassword,
+      data: {'email': email, 'code': code, 'password': password},
+      options: Options(extra: {ApiClient.skipAuthRefresh: true}),
+    );
+  }
 }

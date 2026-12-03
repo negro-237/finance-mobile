@@ -13,7 +13,10 @@ import '../providers/transaction_provider.dart';
 class AddTransactionScreen extends ConsumerStatefulWidget {
   const AddTransactionScreen({
     super.key,
+    this.initialType = 'EXPENSE',
   });
+
+  final String initialType;
 
   @override
   ConsumerState<AddTransactionScreen> createState() =>
@@ -36,7 +39,7 @@ class _AddTransactionScreenState
   AccountModel? _selectedAccount;
   CategoryModel? _selectedCategory;
 
-  String _transactionType = 'EXPENSE';
+  late String _transactionType;
 
   DateTime _selectedDate = DateTime.now();
 
@@ -48,6 +51,7 @@ class _AddTransactionScreenState
   @override
   void initState() {
     super.initState();
+    _transactionType = widget.initialType;
 
     final apiClient =
         ref.read(apiClientProvider);
@@ -113,20 +117,19 @@ class _AddTransactionScreenState
           )
           .toList();
 
+      if (!mounted) return;
       setState(() {
         _accounts = activeAccounts;
         _categories = activeCategories;
 
         _selectedAccount = activeAccounts.firstOrNull;
 
-        _updateCategorySelection(
-          activeCategories,
-          'EXPENSE',
-        );
+        _updateCategorySelection(activeCategories, _transactionType);
 
         _isLoadingData = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoadingData = false;
         _error = _getErrorMessage(e);
@@ -182,10 +185,9 @@ class _AddTransactionScreenState
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      locale: const Locale('fr', 'CA'),
     );
 
-    if (date == null) {
+    if (date == null || !mounted) {
       return;
     }
 
@@ -723,7 +725,7 @@ class _AddTransactionScreenState
 
     return DropdownButtonFormField<
         CategoryModel>(
-      value: _selectedCategory,
+      initialValue: _selectedCategory,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: 'Catégorie',
