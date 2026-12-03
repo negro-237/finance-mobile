@@ -164,6 +164,7 @@ class _TransactionsScreenState
 
       floatingActionButton:
           FloatingActionButton.extended(
+            heroTag: 'add-transaction',
             onPressed: () => _showAddOptions(context),
             icon: const Icon(
               Icons.add_rounded,

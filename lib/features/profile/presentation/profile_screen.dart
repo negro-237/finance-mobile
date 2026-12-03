@@ -138,13 +138,7 @@ class ProfileScreen extends ConsumerWidget {
                     Icons.chevron_right_rounded,
                   ),
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Les notifications seront disponibles prochainement.',
-                        ),
-                      ),
-                    );
+                    context.push('/profile/settings');
                   },
                 ),
               ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,9 +8,14 @@ import '../../../core/formatting/money_format.dart';
 import '../../accounts/providers/account_provider.dart';
 import '../models/budget.dart';
 import '../providers/budget_provider.dart';
+import '../widgets/budget_home_widget.dart';
+import 'pin_budget.dart';
 
 class BudgetsScreen extends ConsumerStatefulWidget {
-  const BudgetsScreen({super.key});
+  const BudgetsScreen({super.key, this.initialMonth, this.focusedBudgetId});
+
+  final DateTime? initialMonth;
+  final int? focusedBudgetId;
 
   @override
   ConsumerState<BudgetsScreen> createState() =>
@@ -25,7 +32,7 @@ class _BudgetsScreenState
 
     final now = DateTime.now();
 
-    _selectedMonth = DateTime(
+    _selectedMonth = widget.initialMonth ?? DateTime(
       now.year,
       now.month,
     );
@@ -33,6 +40,18 @@ class _BudgetsScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refresh();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant BudgetsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialMonth != widget.initialMonth ||
+        oldWidget.focusedBudgetId != widget.focusedBudgetId) {
+      _selectedMonth = widget.initialMonth ?? DateTime(DateTime.now().year, DateTime.now().month);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refresh();
+      });
+    }
   }
 
   Future<void> _loadBudgets() async {
@@ -49,6 +68,40 @@ class _BudgetsScreenState
       _loadBudgets(),
       ref.read(accountProvider.notifier).loadAccounts(),
     ]);
+  }
+
+  Future<void> _createBudget() async {
+    final budget = await context.push<BudgetModel>('/budgets/add');
+    if (!mounted || budget == null) return;
+    setState(() => _selectedMonth = DateTime(budget.year, budget.month));
+    await _refresh();
+    if (!mounted) return;
+    if (!BudgetHomeWidget.isAndroid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Budget créé avec succès.')),
+      );
+      return;
+    }
+    final pin = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Budget créé'),
+        content: const Text('Suivre ce budget sur l’écran d’accueil du téléphone ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Plus tard'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Épingler'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && pin == true) {
+      await pinBudget(context, ref.read(budgetHomeWidgetProvider), budget);
+    }
   }
 
   void _previousMonth() {
@@ -169,16 +222,8 @@ class _BudgetsScreenState
       ),
 
       floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final result =
-              await context.push<bool>(
-            '/budgets/add',
-          );
-
-          if (result == true) {
-            await _refresh();
-          }
-        },
+        heroTag: 'add-budget',
+        onPressed: _createBudget,
         child: const Icon(
           Icons.add_rounded,
         ),
@@ -227,23 +272,17 @@ class _BudgetsScreenState
                 MediaQuery.of(context).size.height *
                     0.18,
           ),
-          _EmptyBudgets(
-            onAdd: () async {
-              final result =
-                  await context.push<bool>(
-                '/budgets/add',
-              );
-
-              if (result == true) {
-                await _refresh();
-              }
-            },
-          ),
+          _EmptyBudgets(onAdd: _createBudget),
         ],
       );
     }
 
     final currency = accounts.budgetCurrency;
+    final focusedId = widget.focusedBudgetId;
+    final budgets = [
+      ...state.budgets.where((budget) => budget.id == focusedId),
+      ...state.budgets.where((budget) => budget.id != focusedId),
+    ];
     return ListView(
       physics:
           const AlwaysScrollableScrollPhysics(),
@@ -274,13 +313,16 @@ class _BudgetsScreenState
 
         const SizedBox(height: 12),
 
-        ...state.budgets.map(
+        ...budgets.map(
           (budget) => Padding(
             padding:
                 const EdgeInsets.only(bottom: 12),
             child: _BudgetCard(
               budget: budget,
               currency: currency,
+              onPin: BudgetHomeWidget.isAndroid
+                  ? () => pinBudget(context, ref.read(budgetHomeWidgetProvider), budget)
+                  : null,
               onEdit: () => _editBudget(budget),
               onDelete: () =>
                   _deleteBudget(budget),
@@ -520,6 +562,7 @@ class _BudgetsScreenState
     }
 
     if (success) {
+      unawaited(ref.read(budgetHomeWidgetProvider).refresh());
       ScaffoldMessenger.of(context)
           .showSnackBar(
         const SnackBar(
@@ -553,12 +596,14 @@ class _BudgetsScreenState
 class _BudgetCard extends StatelessWidget {
   final BudgetModel budget;
   final String? currency;
+  final VoidCallback? onPin;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   const _BudgetCard({
     required this.budget,
     required this.currency,
+    required this.onPin,
     required this.onEdit,
     required this.onDelete,
   });
@@ -621,6 +666,9 @@ class _BudgetCard extends StatelessWidget {
 
                 PopupMenuButton<String>(
                   onSelected: (value) {
+                    if (value == 'pin') {
+                      onPin?.call();
+                    }
                     if (value == 'edit') {
                       onEdit();
                     }
@@ -630,6 +678,14 @@ class _BudgetCard extends StatelessWidget {
                     }
                   },
                   itemBuilder: (context) => [
+                    if (onPin != null)
+                      const PopupMenuItem(
+                        value: 'pin',
+                        child: ListTile(
+                          leading: Icon(Icons.push_pin_outlined),
+                          title: Text('Épingler à l’écran d’accueil'),
+                        ),
+                      ),
                     const PopupMenuItem(
                       value: 'edit',
                       child: ListTile(

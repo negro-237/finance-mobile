@@ -8,6 +8,7 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
+import '../../features/budgets/models/budget.dart';
 import '../../features/budgets/presentation/budget_form_screen.dart';
 import '../../features/budgets/presentation/budgets_screen.dart';
 import '../../features/categories/models/category.dart';
@@ -279,7 +280,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   context,
                   state,
                 ) {
-                  return const BudgetsScreen();
+                  final query = state.uri.queryParameters;
+                  final month = int.tryParse(query['month'] ?? '');
+                  final year = int.tryParse(query['year'] ?? '');
+                  return BudgetsScreen(
+                    initialMonth: month != null && month >= 1 && month <= 12 &&
+                            year != null && year >= 2020 && year <= 2100
+                        ? DateTime(year, month)
+                        : null,
+                    focusedBudgetId: int.tryParse(query['budget'] ?? ''),
+                  );
                 },
                 routes: [
                   GoRoute(
@@ -287,6 +297,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) {
                       return const BudgetFormScreen();
                     },
+                  ),
+                  GoRoute(
+                    path: ':id/edit',
+                    redirect: (context, state) =>
+                        state.extra is BudgetModel ? null : '/budgets',
+                    builder: (context, state) =>
+                        BudgetFormScreen(budget: state.extra as BudgetModel),
                   ),
                 ]        
               ),

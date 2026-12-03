@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +10,7 @@ import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/budget.dart';
 import '../providers/budget_provider.dart';
+import '../widgets/budget_home_widget.dart';
 
 class BudgetFormScreen extends ConsumerStatefulWidget {
   final BudgetModel? budget;
@@ -187,6 +190,7 @@ class _BudgetFormScreenState
           ),
         );
 
+        unawaited(ref.read(budgetHomeWidgetProvider).refresh(changed: result));
         context.pop(true);
       } else {
         final result =
@@ -207,16 +211,7 @@ class _BudgetFormScreenState
           return;
         }
 
-        ScaffoldMessenger.of(context)
-            .showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Budget créé avec succès.',
-            ),
-          ),
-        );
-
-        context.pop(true);
+        context.pop(result);
       }
     } finally {
       if (mounted) {

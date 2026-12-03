@@ -15,7 +15,9 @@ import 'package:flutter_application_1/core/formatting/money_format.dart';
 import 'package:flutter_application_1/core/storage/token_storage.dart';
 import 'package:flutter_application_1/features/accounts/presentation/account_form_screen.dart';
 import 'package:flutter_application_1/features/auth/providers/auth_provider.dart';
+import 'package:flutter_application_1/features/budgets/notifications/budget_notifications.dart';
 import 'package:flutter_application_1/features/budgets/presentation/budgets_screen.dart';
+import 'package:flutter_application_1/features/budgets/widgets/budget_home_widget.dart';
 import 'package:flutter_application_1/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:flutter_application_1/features/transactions/presentation/add_transaction_screen.dart';
 import 'package:flutter_application_1/features/transactions/presentation/transactions_screen.dart';
@@ -805,6 +807,358 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Creating a budget offers pinning and expenses refresh the widget',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(BudgetHomeWidget.channel, null),
+      );
+      Map<Object?, Object?>? pinned;
+      Map<Object?, Object?>? updated;
+      final owners = <Object?>[];
+      messenger.setMockMethodCallHandler(BudgetHomeWidget.channel, (
+        call,
+      ) async {
+        switch (call.method) {
+          case 'setOwner':
+            owners.add(call.arguments);
+            return null;
+          case 'takeOpenedBudget':
+            return null;
+          case 'targets':
+            return [if (pinned != null) pinned];
+          case 'pin':
+            pinned = call.arguments['snapshot'] as Map<Object?, Object?>;
+            return true;
+          case 'update':
+            updated =
+                (call.arguments['snapshots'] as List).single
+                    as Map<Object?, Object?>;
+            return null;
+        }
+        fail('Unexpected widget channel method: ${call.method}');
+      });
+
+      SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+      final storage = TokenStorage();
+      await storage.saveTokens(accessToken: 'access', refreshToken: 'refresh');
+      final client = ApiClient(tokenStorage: storage);
+      const account = {
+        'id': 1,
+        'name': 'Courant',
+        'type': 'BANK',
+        'currency': 'XAF',
+      };
+      const category = {'id': 2, 'name': 'Courses', 'type': 'EXPENSE'};
+      Map<String, dynamic>? budget;
+      var spent = 1200;
+      client.dio.httpClientAdapter = _MockAdapter((request) {
+        switch (request.uri.path) {
+          case '/api/v1/auth/me':
+            return _json(200, testUser);
+          case '/api/v1/dashboard':
+            return _json(200);
+          case '/api/v1/accounts':
+            return _json(200, [account]);
+          case '/api/v1/categories':
+            return _json(200, [category]);
+          case '/api/v1/budgets' when request.method == 'POST':
+            budget = {
+              'id': 7,
+              'category': category,
+              ...request.data as Map<String, dynamic>,
+            };
+            return _json(201, budget!);
+          case '/api/v1/budgets/summary':
+            return _json(200, [
+              if (budget != null)
+                {
+                  ...budget!,
+                  'budget': 2000,
+                  'spent': spent,
+                  'remaining': 2000 - spent,
+                  'percentage': spent / 20,
+                },
+            ]);
+          case '/api/v1/transactions' when request.method == 'POST':
+            spent += 1000;
+            return _json(201, {
+              'id': 9,
+              ...request.data as Map<String, dynamic>,
+            });
+          case '/api/v1/transactions':
+            return _json(200, []);
+          default:
+            throw StateError('Unexpected route: ${request.uri.path}');
+        }
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(client),
+          ],
+          child: const FinanceApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(owners, [1]);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Budgets'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Créer un budget'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Catégorie'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Courses').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Montant du budget (FCFA)'),
+        '2000',
+      );
+      await tester.tap(find.text('Créer le budget'));
+      await tester.pumpAndSettle();
+      expect(find.text('Budget créé'), findsOneWidget);
+      expect(pinned, isNull);
+      await tester.tap(find.text('Épingler'));
+      await tester.pumpAndSettle();
+      expect(pinned, containsPair('budgetId', 7));
+      expect(pinned, containsPair('progress', 60));
+      expect(
+        pinned,
+        containsPair('remaining', '${formatMoney(800, 'XAF')} restants'),
+      );
+      expect(
+        pinned,
+        containsPair(
+          'spent',
+          '${formatMoney(1200, 'XAF')} dépensés sur ${formatMoney(2000, 'XAF')}',
+        ),
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Transactions'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ajouter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ajouter une dépense'));
+      await tester.pumpAndSettle();
+      final amount = find.widgetWithText(TextFormField, 'Montant (FCFA)');
+      await tester.ensureVisible(amount);
+      await tester.enterText(amount, '1000');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(updated, containsPair('progress', 100));
+      expect(updated, containsPair('percentage', '110 %'));
+      expect(
+        updated,
+        containsPair('remaining', '${formatMoney(200, 'XAF')} de dépassement'),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceApp)),
+      );
+      final logout = container.read(authProvider.notifier).logout();
+      await tester.pumpAndSettle();
+      await logout;
+      expect(owners, [1, null]);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
+  testWidgets(
+    'Budget notifications honor permissions, thresholds and the budget link',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(BudgetHomeWidget.channel, null);
+        messenger.setMockMethodCallHandler(BudgetNotifications.channel, null);
+      });
+      final now = DateTime.now();
+      var optedIn = false;
+      var permission = false;
+      var openedSettings = false;
+      Map<Object?, Object?>? navTarget;
+      final published = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(BudgetHomeWidget.channel, (
+        call,
+      ) async {
+        if (call.method == 'takeOpenedBudget') {
+          final target = navTarget;
+          navTarget = null;
+          return target;
+        }
+        if (call.method == 'targets') return <Object>[];
+        return null;
+      });
+      messenger.setMockMethodCallHandler(BudgetNotifications.channel, (
+        call,
+      ) async {
+        switch (call.method) {
+          case 'enabled':
+            return optedIn && permission;
+          case 'setEnabled':
+            optedIn = call.arguments['enabled'] as bool;
+            return optedIn && permission;
+          case 'openSettings':
+            openedSettings = true;
+            permission = true;
+            return null;
+          case 'publish':
+            final alerts = (call.arguments['alerts'] as List)
+                .cast<Map<Object?, Object?>>();
+            published.addAll(alerts);
+            return [for (final alert in alerts) alert['budgetId']];
+          default:
+            fail('Unexpected notification method: ${call.method}');
+        }
+      });
+
+      SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+      final storage = TokenStorage();
+      await storage.saveTokens(accessToken: 'access', refreshToken: 'refresh');
+      final client = ApiClient(tokenStorage: storage);
+      var groceries = 7999;
+      var transport = 7500;
+      var multipleCurrencies = false;
+      client.dio.httpClientAdapter = _MockAdapter((request) {
+        switch (request.uri.path) {
+          case '/api/v1/auth/me':
+            return _json(200, testUser);
+          case '/api/v1/dashboard':
+            return _json(200);
+          case '/api/v1/accounts':
+            return _json(200, [
+              {'id': 1, 'name': 'Courant', 'currency': 'XAF'},
+              if (multipleCurrencies)
+                {'id': 2, 'name': 'Épargne', 'currency': 'EUR'},
+            ]);
+          case '/api/v1/budgets/summary':
+            final month = int.parse(request.uri.queryParameters['month']!);
+            final year = int.parse(request.uri.queryParameters['year']!);
+            return _json(200, [
+              for (final (id, label, spent) in [
+                (1, 'Transport', transport),
+                (7, 'Courses', groceries),
+              ])
+                {
+                  'id': id,
+                  'categoryName': label,
+                  'budget': 10000,
+                  'spent': spent,
+                  'remaining': 10000 - spent,
+                  'percentage': spent / 100,
+                  'month': month,
+                  'year': year,
+                },
+            ]);
+          default:
+            throw StateError('Unexpected route: ${request.uri.path}');
+        }
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(client),
+          ],
+          child: const FinanceApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Profil'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Notifications'));
+      await tester.pumpAndSettle();
+      final toggle = find.widgetWithText(SwitchListTile, 'Alertes de budget');
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(find.text('Réglages Android'));
+      await tester.pumpAndSettle();
+      expect(openedSettings, isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(FinanceApp)),
+      );
+      Future<void> check() async {
+        final pending = container.read(budgetNotificationsProvider).check();
+        await tester.pump(const Duration(seconds: 1));
+        await pending;
+      }
+
+      await check();
+      expect(published, isEmpty);
+      groceries = 8000;
+      await check();
+      expect(published.single, containsPair('threshold', 80));
+      expect(published.single['message'], contains('FCFA'));
+      await check();
+      expect(published, hasLength(1));
+      groceries = 10000;
+      transport = 10500;
+      await check();
+      expect(published.map((alert) => alert['threshold']), [80, 100, 100]);
+      expect(
+        published.where((alert) => alert['budgetId'] == 1).single['threshold'],
+        100,
+      );
+      await check();
+      expect(published, hasLength(3));
+
+      navTarget = {'budgetId': 7, 'month': now.month, 'year': now.year};
+      final tap = messenger.handlePlatformMessage(
+        BudgetHomeWidget.channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('budgetOpened'),
+        ),
+        null,
+      );
+      await tester.pumpAndSettle();
+      await tap;
+      expect(find.text('Courses'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Courses')).dy,
+        lessThan(tester.getTopLeft(find.text('Transport')).dy),
+      );
+
+      multipleCurrencies = true;
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.remove('budget_alert_1_${now.year}_${now.month}_7');
+      await check();
+      expect(published, hasLength(3));
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
 
   test('An unsuccessful retry completes after token refresh', () async {
     final storage = TokenStorage();

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../budgets/notifications/budget_notifications.dart';
+import '../../budgets/widgets/budget_home_widget.dart';
 import '../data/transaction_repository.dart';
 import '../models/transaction.dart';
 
@@ -181,6 +185,10 @@ class TransactionNotifier
         error: null,
       );
 
+      if (transaction.isExpense) {
+        unawaited(ref.read(budgetHomeWidgetProvider).refresh());
+        unawaited(ref.read(budgetNotificationsProvider).check());
+      }
       return transaction;
     } catch (e) {
       state = state.copyWith(
@@ -204,6 +212,7 @@ class TransactionNotifier
             .toList(),
         error: null,
       );
+      unawaited(ref.read(budgetHomeWidgetProvider).refresh());
     } catch (e) {
       state = state.copyWith(
         error: _getErrorMessage(e),
