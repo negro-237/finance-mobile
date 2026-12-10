@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "499474110896",
+    "project_id": "finance-6fc4f",
+    "storage_bucket": "finance-6fc4f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:499474110896:android:3a97ced67d017a9e85de75",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAxBqPp8D-yL1nUxkYEg3BoI_XUDp-Jtpc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

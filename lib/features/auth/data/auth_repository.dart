@@ -96,7 +96,15 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
-    await tokenStorage.clearTokens();
+    try {
+      if (await tokenStorage.getRefreshToken() != null) {
+        await apiClient.dio.post(ApiConfig.logout);
+      }
+    } on DioException {
+      // Local logout still works while the device is offline.
+    } finally {
+      await tokenStorage.clearTokens();
+    }
   }
 
   Future<void> requestPasswordReset(String email) async {

@@ -8,11 +8,13 @@ import '../providers/category_provider.dart';
 class CategoryFormScreen extends ConsumerStatefulWidget {
   final CategoryModel? category;
   final int? categoryId;
+  final String? transactionType;
 
   const CategoryFormScreen({
     super.key,
     this.category,
     this.categoryId,
+    this.transactionType,
   });
 
   @override
@@ -38,6 +40,7 @@ class _CategoryFormScreenState
   void initState() {
     super.initState();
 
+    _type = widget.transactionType ?? 'EXPENSE';
     final category = widget.category;
 
     if (category != null) {
@@ -109,7 +112,11 @@ class _CategoryFormScreenState
         return;
       }
 
-      context.pop(true);
+      if (widget.transactionType == null) {
+        context.pop(true);
+      } else {
+        Navigator.of(context).pop(result);
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -179,7 +186,7 @@ class _CategoryFormScreenState
             const SizedBox(height: 20),
 
             DropdownButtonFormField<String>(
-              value: _type,
+              initialValue: _type,
               decoration: const InputDecoration(
                 labelText: 'Type',
                 prefixIcon: Icon(
@@ -196,7 +203,7 @@ class _CategoryFormScreenState
                   child: Text('Revenu'),
                 ),
               ],
-              onChanged: isEditing
+              onChanged: isEditing || widget.transactionType != null
                   ? null
                   : (value) {
                       if (value == null) return;

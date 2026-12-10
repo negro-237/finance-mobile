@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -556,6 +557,97 @@ void main() {
     expect(submitted, isNot(contains('currency')));
   });
 
+  testWidgets('A transaction can create and select its own category', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = ApiClient(tokenStorage: TokenStorage());
+    Map<String, dynamic>? createdCategory;
+    Map<String, dynamic>? submitted;
+    client.dio.httpClientAdapter = _MockAdapter((options) {
+      switch (options.uri.path) {
+        case '/api/v1/accounts':
+          return _json(200, [
+            {'id': 1, 'name': 'Compte courant', 'currency': 'XAF'},
+            {'id': 2, 'name': 'Compte épargne', 'currency': 'XAF'},
+          ]);
+        case '/api/v1/categories' when options.method == 'POST':
+          createdCategory = Map<String, dynamic>.from(options.data as Map);
+          return _json(201, {'id': 7, ...createdCategory!});
+        case '/api/v1/categories':
+          return _json(200, [
+            {'id': 3, 'name': 'Courses', 'type': 'EXPENSE'},
+          ]);
+        case '/api/v1/transactions' when options.method == 'POST':
+          submitted = Map<String, dynamic>.from(options.data as Map);
+          return _json(201, {'id': 9, ...submitted!});
+        default:
+          throw StateError('Unexpected route: ${options.uri.path}');
+      }
+    });
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const Scaffold()),
+        GoRoute(
+          path: '/transaction',
+          builder: (_, _) => const AddTransactionScreen(initialType: 'INCOME'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiClientProvider.overrideWithValue(client)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    router.push('/transaction');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compte courant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compte épargne').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Montant (FCFA)'),
+      '1200',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Description'),
+      'Mission de décembre',
+    );
+
+    final createButton = find.text('Créer une catégorie');
+    await tester.ensureVisible(createButton);
+    await tester.tap(createButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Nouvelle catégorie'), findsOneWidget);
+    final categoryType = tester.widget<DropdownButtonFormField<String>>(
+      find.byType(DropdownButtonFormField<String>),
+    );
+    expect(categoryType.initialValue, 'INCOME');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(createdCategory, isNull);
+
+    await tester.tap(createButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Nom'), 'Mission');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(createdCategory, {'name': 'Mission', 'type': 'INCOME'});
+    expect(find.text('Mission'), findsOneWidget);
+    expect(find.text('Compte épargne'), findsOneWidget);
+
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(submitted, containsPair('categoryId', 7));
+    expect(submitted, containsPair('type', 'INCOME'));
+    expect(submitted, containsPair('amount', 1200));
+    expect(submitted, containsPair('accountId', 2));
+    expect(submitted, containsPair('description', 'Mission de décembre'));
+  });
+
   testWidgets('Transaction menu keeps the type and the French calendar date', (
     tester,
   ) async {
@@ -982,7 +1074,7 @@ void main() {
   );
 
   testWidgets(
-    'Budget notifications honor permissions, thresholds and the budget link',
+    'Budget push honors Android permission, account ownership and the budget link',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(400, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1036,9 +1128,6 @@ void main() {
       final storage = TokenStorage();
       await storage.saveTokens(accessToken: 'access', refreshToken: 'refresh');
       final client = ApiClient(tokenStorage: storage);
-      var groceries = 7999;
-      var transport = 7500;
-      var multipleCurrencies = false;
       client.dio.httpClientAdapter = _MockAdapter((request) {
         switch (request.uri.path) {
           case '/api/v1/auth/me':
@@ -1048,16 +1137,14 @@ void main() {
           case '/api/v1/accounts':
             return _json(200, [
               {'id': 1, 'name': 'Courant', 'currency': 'XAF'},
-              if (multipleCurrencies)
-                {'id': 2, 'name': 'Épargne', 'currency': 'EUR'},
             ]);
           case '/api/v1/budgets/summary':
             final month = int.parse(request.uri.queryParameters['month']!);
             final year = int.parse(request.uri.queryParameters['year']!);
             return _json(200, [
               for (final (id, label, spent) in [
-                (1, 'Transport', transport),
-                (7, 'Courses', groceries),
+                (1, 'Transport', 7500),
+                (7, 'Courses', 8000),
               ])
                 {
                   'id': id,
@@ -1110,32 +1197,38 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(FinanceApp)),
       );
-      Future<void> check() async {
-        final pending = container.read(budgetNotificationsProvider).check();
+      final notifications = container.read(budgetNotificationsProvider);
+      RemoteMessage push({
+        int owner = 1,
+        int threshold = 80,
+        int alertId = 42,
+      }) => RemoteMessage(
+        data: {
+          'kind': 'budget_alert',
+          'owner': '$owner',
+          'budgetId': '7',
+          'month': '${now.month}',
+          'year': '${now.year}',
+          'threshold': '$threshold',
+          'alertId': '$alertId',
+        },
+      );
+      Future<void> receive(RemoteMessage message) async {
+        final pending = notifications.showForeground(message);
         await tester.pump(const Duration(seconds: 1));
         await pending;
       }
 
-      await check();
+      await receive(push(owner: 2));
       expect(published, isEmpty);
-      groceries = 8000;
-      await check();
+      await receive(push());
       expect(published.single, containsPair('threshold', 80));
-      expect(published.single['message'], contains('FCFA'));
-      await check();
+      await receive(push());
       expect(published, hasLength(1));
-      groceries = 10000;
-      transport = 10500;
-      await check();
-      expect(published.map((alert) => alert['threshold']), [80, 100, 100]);
-      expect(
-        published.where((alert) => alert['budgetId'] == 1).single['threshold'],
-        100,
-      );
-      await check();
-      expect(published, hasLength(3));
+      await receive(push(threshold: 100, alertId: 43));
+      expect(published.map((alert) => alert['threshold']), [80, 100]);
 
-      navTarget = {'budgetId': 7, 'month': now.month, 'year': now.year};
+      navTarget = notifications.target(push());
       final tap = messenger.handlePlatformMessage(
         BudgetHomeWidget.channel.name,
         const StandardMethodCodec().encodeMethodCall(
@@ -1150,12 +1243,6 @@ void main() {
         tester.getTopLeft(find.text('Courses')).dy,
         lessThan(tester.getTopLeft(find.text('Transport')).dy),
       );
-
-      multipleCurrencies = true;
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.remove('budget_alert_1_${now.year}_${now.month}_7');
-      await check();
-      expect(published, hasLength(3));
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );

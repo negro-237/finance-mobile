@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../budgets/notifications/budget_notifications.dart';
 import '../../budgets/widgets/budget_home_widget.dart';
 import '../data/transaction_repository.dart';
 import '../models/transaction.dart';
@@ -187,7 +186,6 @@ class TransactionNotifier
 
       if (transaction.isExpense) {
         unawaited(ref.read(budgetHomeWidgetProvider).refresh());
-        unawaited(ref.read(budgetNotificationsProvider).check());
       }
       return transaction;
     } catch (e) {

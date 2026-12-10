@@ -8,6 +8,7 @@ import '../../accounts/models/account.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../categories/data/category_repository.dart';
 import '../../categories/models/category.dart';
+import '../../categories/presentation/category_form_screen.dart';
 import '../providers/transaction_provider.dart';
 
 class AddTransactionScreen extends ConsumerStatefulWidget {
@@ -177,6 +178,24 @@ class _AddTransactionScreenState
               category.isActive,
         )
         .toList();
+  }
+
+  Future<void> _createCategory() async {
+    FocusScope.of(context).unfocus();
+    final category = await Navigator.of(context).push<CategoryModel>(
+      MaterialPageRoute<CategoryModel>(
+        builder: (_) => CategoryFormScreen(transactionType: _transactionType),
+      ),
+    );
+    if (!mounted || category == null) return;
+
+    setState(() {
+      _categories = [
+        ..._categories.where((item) => item.id != category.id),
+        category,
+      ];
+      _selectedCategory = category;
+    });
   }
 
   Future<void> _selectDate() async {
@@ -537,6 +556,15 @@ class _AddTransactionScreenState
           const SizedBox(height: 16),
 
           _buildCategoryDropdown(),
+
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: _isSaving ? null : _createCategory,
+              icon: const Icon(Icons.add),
+              label: const Text('Créer une catégorie'),
+            ),
+          ),
 
           const SizedBox(height: 16),
 

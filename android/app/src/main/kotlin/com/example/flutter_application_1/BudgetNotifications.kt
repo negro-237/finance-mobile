@@ -17,8 +17,8 @@ internal class BudgetNotifications(private val context: Context) {
         const val OPEN = "com.example.flutter_application_1.OPEN_BUDGET_NOTIFICATION"
         private const val CHANNEL = "budget_alerts"
         private const val TAG_PREFIX = "finance_budget:"
+        private const val PUSH_TAG_PREFIX = "budget-alert-"
         private const val OWNER = "owner"
-        private const val NOTIFICATION_ID = 1
     }
 
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -75,7 +75,7 @@ internal class BudgetNotifications(private val context: Context) {
             val year = (alert["year"] as Number).toInt()
             val threshold = (alert["threshold"] as Number).toInt()
             if (threshold != 80 && threshold != 100) continue
-            val key = "$userId/$year/$month/$budgetId"
+            val alertId = alert["alertId"] as? String ?: continue
 
             val open = Intent(context, MainActivity::class.java).apply {
                 action = OPEN
@@ -105,7 +105,7 @@ internal class BudgetNotifications(private val context: Context) {
                 .setContentIntent(contentIntent)
                 .build()
 
-            manager.notify("$TAG_PREFIX$key", NOTIFICATION_ID, notification)
+            manager.notify("$PUSH_TAG_PREFIX$alertId", 0, notification)
             published.add(budgetId)
         }
         return published
@@ -125,7 +125,7 @@ internal class BudgetNotifications(private val context: Context) {
 
     private fun cancelAlerts() {
         manager.activeNotifications
-            .filter { it.tag?.startsWith(TAG_PREFIX) == true }
+            .filter { it.tag?.startsWith(TAG_PREFIX) == true || it.tag?.startsWith(PUSH_TAG_PREFIX) == true }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 }
