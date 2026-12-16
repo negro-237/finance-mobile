@@ -84,7 +84,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 24),
 
                   const Text(
-                    'Finance',
+                    'Ma Kombi',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold),
                   ),

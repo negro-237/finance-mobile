@@ -169,7 +169,7 @@ class _FinanceAppState extends ConsumerState<FinanceApp> {
     }
 
     return MaterialApp.router(
-      title: 'Finance App',
+      title: 'Ma Kombi',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

@@ -1,4 +1,4 @@
-package com.example.flutter_application_1
+package com.negroservices.finance
 
 import android.Manifest
 import android.app.Notification
@@ -14,7 +14,7 @@ import android.provider.Settings
 
 internal class BudgetNotifications(private val context: Context) {
     companion object {
-        const val OPEN = "com.example.flutter_application_1.OPEN_BUDGET_NOTIFICATION"
+        const val OPEN = "com.negroservices.finance.OPEN_BUDGET_NOTIFICATION"
         private const val CHANNEL = "budget_alerts"
         private const val TAG_PREFIX = "finance_budget:"
         private const val PUSH_TAG_PREFIX = "budget-alert-"

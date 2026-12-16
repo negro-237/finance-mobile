@@ -1,4 +1,4 @@
-package com.example.flutter_application_1
+package com.negroservices.finance
 
 import android.Manifest
 import android.appwidget.AppWidgetManager

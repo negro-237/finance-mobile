@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="budget_widget_name">Finance · Budget</string>
+    <string name="budget_widget_name">Ma Kombi · Budget</string>
     <string name="budget_widget_description">Montant dépensé, reste et progression d’un budget.</string>
-    <string name="budget_widget_choose">Choisir un budget dans Finance</string>
+    <string name="budget_widget_choose">Choisir un budget dans Ma Kombi</string>
 </resources>

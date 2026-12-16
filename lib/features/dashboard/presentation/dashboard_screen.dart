@@ -61,7 +61,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           FinanceMark(size: 30),
           SizedBox(width: 10),
           Text(
-            'Finance',
+            'Ma Kombi',
             style: TextStyle(
               fontWeight: FontWeight.bold,
             ),

@@ -26,6 +26,7 @@ import '../../features/accounts/models/account.dart';
 import '../../features/transfers/presentation/add_transfer_screen.dart';
 import '../../features/transfers/presentation/transfers_screen.dart';
 import '../../features/profile/presentation/profile_info_screen.dart';
+import '../../features/profile/presentation/delete_account_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -390,6 +391,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) {
                       return const SettingsScreen();
                     },
+                  ),
+                  GoRoute(
+                    path: 'delete-account',
+                    builder: (_, _) => const DeleteAccountScreen(),
                   ),
                   // ====================================================
                   // CATÉGORIES

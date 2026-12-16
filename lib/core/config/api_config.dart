@@ -13,7 +13,10 @@ class ApiConfig {
   static const String resendVerification = 'auth/resend-verification';
   static const String refresh = 'auth/refresh';
   static const String logout = 'auth/logout';
+  static const String deleteAccount = 'auth/delete-account';
   static const String me = '/auth/me';
+
+  static Uri get privacyPolicy => Uri.parse(baseUrl).resolve('privacy');
 
   static const String dashboard = '/dashboard';
   static const String transactions = '/transactions';

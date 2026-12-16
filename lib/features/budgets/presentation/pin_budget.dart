@@ -13,8 +13,8 @@ Future<void> pinBudget(
   ScaffoldMessenger.of(context).showSnackBar(
     const SnackBar(
       content: Text(
-        'Épinglage indisponible. Vous pouvez ajouter le widget Finance · Budget '
-        'depuis l’écran d’accueil, puis choisir ce budget dans Finance.',
+        'Épinglage indisponible. Vous pouvez ajouter le widget Ma Kombi · Budget '
+        'depuis l’écran d’accueil, puis choisir ce budget dans Ma Kombi.',
       ),
     ),
   );

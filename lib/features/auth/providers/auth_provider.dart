@@ -190,6 +190,15 @@ class AuthNotifier extends Notifier<AuthState> {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
+  Future<void> deleteAccount(String password) async {
+    await _repository.deleteAccount(password);
+    try {
+      await _tokenStorage.clearTokens();
+    } finally {
+      state = const AuthState(status: AuthStatus.unauthenticated);
+    }
+  }
+
   String _getErrorMessage(Object error) {
     if (error is DioException) {
       final status = error.response?.statusCode;

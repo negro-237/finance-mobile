@@ -107,6 +107,13 @@ class AuthRepository {
     }
   }
 
+  Future<void> deleteAccount(String password) async {
+    await apiClient.dio.post(
+      ApiConfig.deleteAccount,
+      data: {'password': password},
+    );
+  }
+
   Future<void> requestPasswordReset(String email) async {
     await apiClient.dio.post(
       ApiConfig.forgotPassword,

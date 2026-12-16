@@ -632,7 +632,10 @@ void main() {
 
     await tester.tap(createButton);
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'Nom'), 'Mission');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nom'),
+      'Mission',
+    );
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
     expect(createdCategory, {'name': 'Mission', 'type': 'INCOME'});
@@ -1245,6 +1248,84 @@ void main() {
       );
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
+  testWidgets(
+    'Deleting the Ma Kombi account requires confirmation and signs out',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 840));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({'onboarding_completed': true});
+      final storage = TokenStorage();
+      await storage.saveTokens(accessToken: 'access', refreshToken: 'refresh');
+      final client = ApiClient(tokenStorage: storage);
+      final passwords = <String>[];
+      client.dio.httpClientAdapter = _MockAdapter((options) {
+        switch (options.uri.path) {
+          case '/api/v1/auth/me':
+            return _json(200, testUser);
+          case '/api/v1/dashboard':
+            return _json(200);
+          case '/api/v1/auth/delete-account':
+            expect(options.method, 'POST');
+            expect(options.headers['Authorization'], 'Bearer access');
+            passwords.add((options.data as Map)['password'] as String);
+            return passwords.length == 1 ? _json(403) : _json(204);
+          default:
+            throw StateError('Unexpected route: ${options.uri.path}');
+        }
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            apiClientProvider.overrideWithValue(client),
+          ],
+          child: const FinanceApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Profil'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Supprimer mon compte'));
+      await tester.tap(find.text('Supprimer mon compte'));
+      await tester.pumpAndSettle();
+
+      final password = find.widgetWithText(
+        TextFormField,
+        'Mot de passe actuel',
+      );
+      final delete = find.widgetWithText(
+        FilledButton,
+        'Supprimer définitivement',
+      );
+      expect(tester.widget<FilledButton>(delete).onPressed, isNull);
+      await tester.enterText(password, 'mot-de-passe-errone');
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pump();
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(find.text('Mot de passe incorrect.'), findsOneWidget);
+      expect(await storage.getAccessToken(), 'access');
+
+      await tester.enterText(password, 'mot-de-passe-correct');
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(passwords, ['mot-de-passe-errone', 'mot-de-passe-correct']);
+      expect(await storage.getAccessToken(), isNull);
+      expect(await storage.getRefreshToken(), isNull);
+      expect(find.text('Ton compte Ma Kombi a été supprimé.'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextFormField, 'Mot de passe actuel'),
+        findsNothing,
+      );
+    },
   );
 
   test('An unsuccessful retry completes after token refresh', () async {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/navigation/privacy_policy.dart';
+
 import '../providers/auth_provider.dart';
 import 'password_field.dart';
 import 'verify_email_screen.dart';
@@ -146,6 +148,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Text('Créer mon compte'),
+                ),
+                TextButton(
+                  onPressed: () => openPrivacyPolicy(context),
+                  child: const Text('Politique de confidentialité'),
                 ),
               ],
             ),

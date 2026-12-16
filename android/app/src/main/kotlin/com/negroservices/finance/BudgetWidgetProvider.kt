@@ -1,4 +1,4 @@
-package com.example.flutter_application_1
+package com.negroservices.finance
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -34,8 +34,8 @@ class BudgetWidgetProvider : AppWidgetProvider() {
 
 internal class BudgetWidgets(private val context: Context) {
     companion object {
-        const val OPEN = "com.example.flutter_application_1.OPEN_BUDGET_WIDGET"
-        const val PINNED = "com.example.flutter_application_1.BUDGET_WIDGET_PINNED"
+        const val OPEN = "com.negroservices.finance.OPEN_BUDGET_WIDGET"
+        const val PINNED = "com.negroservices.finance.BUDGET_WIDGET_PINNED"
         private const val OWNER = "owner"
         private const val SESSION = "session"
         private const val SNAPSHOT = "snapshot"

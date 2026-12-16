@@ -101,7 +101,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           if (_needsAndroidSettings)
             ListTile(
               subtitle: const Text(
-                'Autorisez les notifications de Finance dans Android.',
+                'Autorisez les notifications de Ma Kombi dans Android.',
               ),
               trailing: TextButton(
                 onPressed: _openAndroidSettings,
